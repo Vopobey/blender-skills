@@ -114,7 +114,7 @@ const METRICS = () => {
   const tables = items.filter(i => cat(i) === 'Столы' && i.h > .6);
   const chairs = items.filter(i => ['chair', 'chairx'].includes(bid(i)));
   const edge = (p, t) => { const [lx, lz] = rv(p[0] - t.x, p[1] - t.z, -t.rot); return Math.hypot(Math.max(0, Math.abs(lx) - t.w / 2), Math.max(0, Math.abs(lz) - t.d / 2)); };
-  D.chairNoDesk = chairs.filter(c => !tables.some(t => edge([c.x, c.z], t) < .35)).length;
+  D.chairNoDesk = chairs.filter(c => !tables.some(t => edge([c.x, c.z], t) < .6)).length; // центр кресла дальше 0,6 м от края стола
   // 5. шкафы не у стены (задняя грань дальше 0,15 м от стены)
   const tall = items.filter(i => cat(i) === 'Хранение' && i.h >= 1.1);
   D.storeOffWall = tall.filter(i => minWall(corners(i)) > .15).length;
@@ -133,6 +133,12 @@ const METRICS = () => {
   let execBack = 0; for (const c of chairs.filter(c => bid(c) === 'chairx')) { const f = lookAt(c); if (!f || !doorPos.length) continue; const d = doorPos[0], L = Math.hypot(d[0] - c.x, d[1] - c.z); if ((f[0] * (d[0] - c.x) + f[1] * (d[1] - c.z)) / L < -0.3) execBack++; }
   D.execBackToDoor = execBack;
   // 9. стулья посетителей не у стола руководителя / переговорного
+  // экран на стол стоит на полу (не на столе)
+  D.screenOnFloor = items.filter(i => bid(i) === 'dscreen' && !((i.elev || 0) > .6 && tables.some(t => edge([i.x, i.z], t) < .05))).length;
+  // посетитель со стороны руководителя (на одной стороне стола с креслом руководителя)
+  const ex = tables.find(t => bid(t) === 'exec'), cx = chairs.find(c => bid(c) === 'chairx');
+  const side = (p, t) => rv(p.x - t.x, p.z - t.z, -t.rot)[1];
+  D.visitorExecSide = ex && cx ? items.filter(i => bid(i) === 'visitor' && Math.sign(side(i, ex)) === Math.sign(side(cx, ex)) && edge([i.x, i.z], ex) < .9).length : 0;
   D.visitorFar = items.filter(i => bid(i) === 'visitor' && !tables.some(t => edge([i.x, i.z], t) < .9)).length;
   // 10. переговорная: кресла вокруг стола (кол-во в 0,35 м от края)
   // 11. зона отдыха: кресла/диван в 1,2 м от журнального стола, ковёр под ней

@@ -13,7 +13,7 @@ M = json.load(open(os.path.join(D, "_metrics.json"), encoding="utf-8"))["rows"]
 COLS = [("overlaps", "пересеч."), ("narrow", "узко"), ("doorBlocked", "дверь"), ("winBlocked", "окно"),
         ("notParallel", "не∥стене"), ("chairNoDesk", "кресло без стола"), ("storeOffWall", "шкаф не у стены"),
         ("deskUnaligned", "стол вне ряда"), ("lightNotSide", "свет не сбоку"), ("execBackToDoor", "рук. спиной к двери"),
-        ("visitorFar", "посетитель далеко"), ("loungeScattered", "отдых врозь"), ("rugNotUnder", "ковёр не под")]
+        ("visitorFar", "посетитель далеко"), ("visitorExecSide", "посетитель со стороны рук."), ("screenOnFloor", "экран на полу"), ("loungeScattered", "отдых врозь"), ("rugNotUnder", "ковёр не под")]
 
 
 def crop(im):
