@@ -125,8 +125,7 @@
     ]
    },
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -1056,10 +1055,5 @@
   }
  ],
  "tris": 5036,
- "kb": 62.8,
- "renders": [
-  "renders/combo_34.png",
-  "renders/combo_front.png",
-  "renders/combo_back34.png"
- ]
+ "kb": 62.0
 }

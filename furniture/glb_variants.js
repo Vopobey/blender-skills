@@ -184,9 +184,16 @@ export function instantiate(tpl, it) {
     // повторы (полки): несколько позиций по высоте
     if (ud.repeat && copies.length) {
       const r = ud.repeat, a = evA(r.from, 'y', S), b = evA(r.to, 'y', S);
-      const n = Math.max(0, Math.round((b - a) / r.pitch) - 1);
-      const ys = Array.from({length: n}, (_, i) => a + (b - a) * (i + 1) / (n + 1));
-      copies = copies.flatMap(c => ys.map(y => ({...c, y: [y - r.t / 2, y + r.t / 2]})));
+      if (r.mode === 'cells') {
+        // ящики: ярус делится на n равных ячеек (n = round(высота / шаг), не меньше min)
+        const n = Math.max(r.min || 1, Math.round((b - a) / r.pitch)), ch = (b - a) / n, g = (r.gap || 0) / 2;
+        copies = copies.flatMap(c => Array.from({length: n}, (_, i) =>
+          ({...c, y: [a + i * ch + g, a + (i + 1) * ch - g], cellTop: a + (i + 1) * ch})));
+      } else {
+        const n = Math.max(0, Math.round((b - a) / r.pitch) - 1);
+        const ys = Array.from({length: n}, (_, i) => a + (b - a) * (i + 1) / (n + 1));
+        copies = copies.flatMap(c => ys.map(y => ({...c, y: [y - r.t / 2, y + r.t / 2]})));
+      }
     }
     for (const c of copies) {
       const k = node.clone(true);
@@ -196,7 +203,9 @@ export function instantiate(tpl, it) {
         fitMeshes(k, S, c.slot, c.y);
       } else if (ud.pos && !fixed) {
         const sl = (ud.frame === 'slot' || ud.role === 'partition') ? c.slot : null;
-        k.position.set(evA(ud.pos.x, 'x', S, sl), evA(ud.pos.y, 'y', S), evA(ud.pos.z, 'z', S));
+        const y = (c.cellTop !== undefined && ud.repeat && ud.repeat.cellY !== undefined)
+          ? c.cellTop + ud.repeat.cellY : evA(ud.pos.y, 'y', S);
+        k.position.set(evA(ud.pos.x, 'x', S, sl), y, evA(ud.pos.z, 'z', S));
       }
       root.add(k);
     }
@@ -229,8 +238,8 @@ function loadTex(file, srgb, tileMm) {
 
 /**
  * Применить текстуру каталога к слоту (body|front|top|fabric...).
- * Кромка (mat_edge) подбирается автоматически: следует за столешницей (top),
- * а если её нет — за корпусом (body). Пока нет пар кромок, цвет = edgeHex (оценка).
+ * Кромка (mat_edge) подбирается автоматически по корпусу (body); у столешницы кромка
+ * того же декора, что и она сама (входит в mat_top). Пока нет пар кромок, цвет = edgeHex (оценка).
  */
 export async function setMaterialTexture(root, slot, textureId, opts = {}) {
   const cat = await textureCatalog();
@@ -244,7 +253,7 @@ export async function setMaterialTexture(root, slot, textureId, opts = {}) {
   if (opts.color && !e.base) m.color.set(opts.color);
   m.needsUpdate = true;
   const edge = mats.get('mat_edge');
-  const edgeFollows = mats.has('mat_top') ? 'top' : 'body';
+  const edgeFollows = 'body';
   if (edge && slot === edgeFollows) {
     const ed = e.edge && cat[e.edge];
     if (ed && ed.base) { edge.map = loadTex(ed.base, true, ed.tileMm); edge.color.set(0xffffff); }

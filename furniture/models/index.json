@@ -1,12 +1,44 @@
 {
  "models": [
   {
+   "id": "ac",
+   "name": "Кондиционер",
+   "group": "Препятствия",
+   "file": "ac.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "addon",
+   "name": "Надставка",
+   "group": "Хранение",
+   "file": "addon.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
    "id": "armchair",
    "name": "Кресло мягкое",
    "group": "Сидения",
    "file": "armchair.glb",
    "lo": "armchair_lo.glb",
    "fixed": true
+  },
+  {
+   "id": "beam",
+   "name": "Балка / короб",
+   "group": "Препятствия",
+   "file": "beam.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "bed",
+   "name": "Кровать односпальная",
+   "group": "Кровати",
+   "file": "bed.glb",
+   "lo": null,
+   "fixed": false
   },
   {
    "id": "bench2",
@@ -25,10 +57,26 @@
    "fixed": false
   },
   {
+   "id": "block",
+   "name": "Свой объект (бокс)",
+   "group": "Препятствия",
+   "file": "block.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
    "id": "brief",
    "name": "Брифинг-приставка",
    "group": "Столы",
    "file": "brief.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "bunk",
+   "name": "Кровать двухъярусная",
+   "group": "Кровати",
+   "file": "bunk.glb",
    "lo": null,
    "fixed": false
   },
@@ -49,10 +97,34 @@
    "fixed": true
   },
   {
+   "id": "coat",
+   "name": "Вешалка стойка",
+   "group": "Хранение",
+   "file": "coat.glb",
+   "lo": null,
+   "fixed": true
+  },
+  {
    "id": "coffee",
    "name": "Стол журнальный",
    "group": "Столы",
    "file": "coffee.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "column",
+   "name": "Колонна квадратная",
+   "group": "Препятствия",
+   "file": "column.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "columnr",
+   "name": "Колонна круглая",
+   "group": "Препятствия",
+   "file": "columnr.glb",
    "lo": null,
    "fixed": false
   },
@@ -73,10 +145,26 @@
    "fixed": false
   },
   {
+   "id": "convector",
+   "name": "Конвектор (пол)",
+   "group": "Препятствия",
+   "file": "convector.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
    "id": "corner",
    "name": "Стол угловой",
    "group": "Столы",
    "file": "corner.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "credenza",
+   "name": "Греденция",
+   "group": "Хранение",
+   "file": "credenza.glb",
    "lo": null,
    "fixed": false
   },
@@ -121,10 +209,106 @@
    "fixed": false
   },
   {
+   "id": "fridge",
+   "name": "Тумба с фригобаром",
+   "group": "Хранение",
+   "file": "fridge.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
    "id": "gdesk",
    "name": "Стол игровой",
    "group": "Столы",
    "file": "gdesk.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "loft",
+   "name": "Кровать-чердак",
+   "group": "Кровати",
+   "file": "loft.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "mezz",
+   "name": "Антресоль",
+   "group": "Хранение",
+   "file": "mezz.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "officecab",
+   "name": "Тумба для оргтехники",
+   "group": "Хранение",
+   "file": "officecab.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pedestal",
+   "name": "Тумба 3 ящика",
+   "group": "Хранение",
+   "file": "pedestal.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pedh",
+   "name": "Тумба подвесная",
+   "group": "Хранение",
+   "file": "pedh.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pedm",
+   "name": "Тумба мобильная",
+   "group": "Хранение",
+   "file": "pedm.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pedside",
+   "name": "Тумба приставная",
+   "group": "Хранение",
+   "file": "pedside.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pipe",
+   "name": "Труба / стояк",
+   "group": "Препятствия",
+   "file": "pipe.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "plank",
+   "name": "Полка",
+   "group": "Хранение",
+   "file": "plank.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "pwall",
+   "name": "Перегородка (стена)",
+   "group": "Препятствия",
+   "file": "pwall.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "radiator",
+   "name": "Радиатор навесной",
+   "group": "Препятствия",
+   "file": "radiator.glb",
    "lo": null,
    "fixed": false
   },
@@ -141,6 +325,54 @@
    "name": "Стол круглый",
    "group": "Столы",
    "file": "round.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "safe",
+   "name": "Сейф оружейный",
+   "group": "Хранение",
+   "file": "safe.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "serv",
+   "name": "Тумба сервисная",
+   "group": "Хранение",
+   "file": "serv.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "shelf",
+   "name": "Стеллаж открытый",
+   "group": "Хранение",
+   "file": "shelf.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "shelf2",
+   "name": "Стеллаж низкий",
+   "group": "Хранение",
+   "file": "shelf2.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "shelfc",
+   "name": "Стеллаж угловой",
+   "group": "Хранение",
+   "file": "shelfc.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "shield",
+   "name": "Электрощит",
+   "group": "Препятствия",
+   "file": "shield.glb",
    "lo": null,
    "fixed": false
   },
@@ -169,6 +401,14 @@
    "fixed": false
   },
   {
+   "id": "step",
+   "name": "Подиум / ступень",
+   "group": "Препятствия",
+   "file": "step.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
    "id": "tshelf",
    "name": "Стол со стеллажом",
    "group": "Столы",
@@ -183,6 +423,30 @@
    "file": "visitor.glb",
    "lo": "visitor_lo.glb",
    "fixed": true
+  },
+  {
+   "id": "wallcab",
+   "name": "Шкаф навесной",
+   "group": "Хранение",
+   "file": "wallcab.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "wardrobe",
+   "name": "Шкаф закрытый",
+   "group": "Хранение",
+   "file": "wardrobe.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "wardrobe2",
+   "name": "Шкаф 2-секц. 180",
+   "group": "Хранение",
+   "file": "wardrobe2.glb",
+   "lo": null,
+   "fixed": false
   }
  ]
 }

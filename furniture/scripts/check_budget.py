@@ -1,8 +1,8 @@
 """Проверка бюджета моделей: python scripts/check_budget.py [--md]
 
 Читает models/*.glb (Draco-счётчики берутся из accessors), считает треугольники
-с учётом экземпляров (сколько реально рисуется при размере по умолчанию:
-скрытые варианты d1 и перегородки не считаются), размер файла, сравнивает с
+с учётом экземпляров, секций, перегородок и повторов (полки, ящики) — сколько
+реально рисуется при размере по умолчанию, по тем же правилам, что glb_variants.js; размер файла, сравнивает с
 нормой и жёстким пределом из ZADANIE (раздел 1). Код выхода 1, если превышен
 жёсткий предел.
 """
@@ -29,7 +29,39 @@ def glb_json(path):
     return json.loads(b[20:20 + n])
 
 
-def tris(g):
+def _ev(a, size):
+    return a[0] + a[1] * size
+
+
+def copies(ex, meta):
+    """Сколько раз узел реально рисуется при размере по умолчанию (как glb_variants.js)."""
+    if not meta:
+        return 1
+    S = {"x": meta["size"]["w"], "y": meta["size"]["h"], "z": meta["size"]["d"]}
+    R = meta.get("rules") or {}
+    n_sec, var = 1, None
+    if R.get("sections") and R.get("slot"):
+        n_sec = next((s["n"] for s in R["sections"] if S["x"] <= s["maxW"]), R["sections"][-1]["n"])
+        x0, x1 = _ev(R["slot"]["x0"], S["x"]), _ev(R["slot"]["x1"], S["x"])
+        w = (x1 - x0 - (n_sec - 1) * R["slot"].get("partitionT", 0)) / n_sec
+        var = next((v["variant"] for v in R.get("doorsPerSection", []) if w <= v["maxSlotW"]), None)
+    k = 1
+    if ex.get("role") == "partition":
+        k = n_sec - 1
+    elif ex.get("frame") == "slot":
+        if ex.get("variant") and ex["variant"] != var:
+            return 0
+        k = n_sec
+    r = ex.get("repeat")
+    if isinstance(r, str):
+        r = json.loads(r)
+    if r:
+        L = _ev(r["to"], S["y"]) - _ev(r["from"], S["y"])
+        k *= max(r.get("min", 1), round(L / r["pitch"])) if r.get("mode") == "cells" else max(0, round(L / r["pitch"]) - 1)
+    return k
+
+
+def tris(g, meta=None):
     per_mesh = []
     for m in g.get("meshes", []):
         t = 0
@@ -43,10 +75,7 @@ def tris(g):
     for nd in g.get("nodes", []):
         if "mesh" not in nd:
             continue
-        ex = nd.get("extras", {})
-        if ex.get("variant") not in (None, "d2") or ex.get("role") == "partition":
-            continue
-        total += per_mesh[nd["mesh"]]
+        total += per_mesh[nd["mesh"]] * copies(nd.get("extras", {}), meta)
     return total
 
 
@@ -61,7 +90,7 @@ def main(md=False):
             os.path.join(MODELS, base + ".json")) else {}
         grp = meta.get("group", "?")
         kb = os.path.getsize(path) / 1024
-        t = tris(glb_json(path))
+        t = tris(glb_json(path), meta)
         tn, th = LO if name.endswith("_lo") else TRIS.get(grp, (8000, 12000))
         kn, kh = KB.get(grp, (400, 1024))
         if kb > kh or t > th:

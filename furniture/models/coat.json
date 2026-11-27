@@ -1,0 +1,60 @@
+{
+ "id": "coat",
+ "name": "Вешалка стойка",
+ "group": "Хранение",
+ "file": "coat.glb",
+ "size": {
+  "w": 0.5,
+  "d": 0.5,
+  "h": 1.75
+ },
+ "bbox": {
+  "min": [
+   -0.249,
+   0.0,
+   -0.24
+  ],
+  "max": [
+   0.249,
+   1.73,
+   0.24
+  ]
+ },
+ "fixed": true,
+ "min": null,
+ "max": null,
+ "steps": null,
+ "estimate": null,
+ "rules": {
+  "note": "размер фиксированный"
+ },
+ "defaults": {},
+ "slots": [
+  "mat_metal"
+ ],
+ "photo": null,
+ "anchors": [
+  {
+   "name": "fix_body",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "materials": [
+    "mat_metal"
+   ]
+  }
+ ],
+ "tris": 3524,
+ "kb": 17.0
+}

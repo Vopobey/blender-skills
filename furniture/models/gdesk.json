@@ -41,7 +41,6 @@
   "top": "antracit"
  },
  "slots": [
-  "mat_edge",
   "mat_metal",
   "mat_top"
  ],
@@ -172,8 +171,7 @@
     ]
    },
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -567,5 +565,5 @@
   }
  ],
  "tris": 1412,
- "kb": 19.9
+ "kb": 18.9
 }

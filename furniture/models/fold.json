@@ -43,7 +43,6 @@
   "front": "bely"
  },
  "slots": [
-  "mat_edge",
   "mat_metal",
   "mat_top"
  ],
@@ -84,8 +83,7 @@
     ]
    },
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -478,5 +476,5 @@
   }
  ],
  "tris": 1772,
- "kb": 17.3
+ "kb": 16.3
 }

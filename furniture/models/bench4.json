@@ -68,7 +68,6 @@
   "top": "sosna_edmont"
  },
  "slots": [
-  "mat_edge",
   "mat_metal",
   "mat_top"
  ],
@@ -110,8 +109,7 @@
    },
    "frame": "slot",
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -150,8 +148,7 @@
    },
    "frame": "slot",
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -837,5 +834,5 @@
   }
  ],
  "tris": 3600,
- "kb": 32.3
+ "kb": 30.4
 }

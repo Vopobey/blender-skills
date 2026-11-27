@@ -60,7 +60,7 @@ def build(model_id):
     BACK_T = 0.2
     # основание (между подлокотниками)
     soft("base", {"x": ax("x", "min", ARM - 0.01, "max", -ARM + 0.01), "y": ax("y", "min", LEG_H, "min", 0.31),
-                  "z": ax("z", "min", 0.02, "max", -0.01)}, U, edge=(0.15, 0.2, 0.35), n=(3, 2, 1))
+                  "z": ax("z", "min", 0.02, "max", -0.01)}, U, edge=(0.15, 0.2, 0.35), n=(2, 1, 1))
 
     # подлокотники: верх скруглён валиком наружу
     def arm_def(s):
@@ -73,10 +73,10 @@ def build(model_id):
         xs = sorted([0, -s * ARM])
         soft(f"arm_{lab}", {"x": [A(xr, xs[0], "x"), A(xr, xs[1], "x")], "y": ax("y", "min", LEG_H, "max", -0.2),
                             "z": ax("z", "min", 0, "max", 0)}, U, deform=arm_def(s), edge=(0.35, 0.12, 0.25),
-             n=(2, 4, 3), margin=0.06)
+             n=(1, 3, 2), margin=0.06)
     # рама спинки
     soft("back_frame", {"x": ax("x", "min", ARM - 0.01, "max", -ARM + 0.01), "y": ax("y", "min", 0.28, "max", 0),
-                        "z": ax("z", "min", 0, "min", BACK_T)}, U, edge=(0.12, 0.35, 0.15), n=(3, 2, 3), margin=0.06)
+                        "z": ax("z", "min", 0, "min", BACK_T)}, U, edge=(0.12, 0.35, 0.15), n=(2, 1, 2), margin=0.06)
 
     # подушки сиденья (секция)
     def seat_def(v):
@@ -85,7 +85,7 @@ def build(model_id):
 
     soft("seat_cushion", {"x": [[0.004, -0.5], [-0.004, 0.5]], "y": ax("y", "min", 0.30, "min", SEAT_TOP),
                           "z": ax("z", "min", BACK_T - 0.01, "max", -0.015)}, U, deform=seat_def,
-         edge=(0.22, 0.22, 0.45), n=(3, 3, 1), props=S)
+         edge=(0.22, 0.22, 0.45), n=(2, 2, 1), props=S)
 
     # подушки спинки (секция): пухлые, слегка завалены назад
     def back_def(v):
@@ -95,7 +95,7 @@ def build(model_id):
 
     soft("back_cushion", {"x": [[0.006, -0.5], [-0.006, 0.5]], "y": ax("y", "min", SEAT_TOP, "max", -0.03),
                           "z": ax("z", "min", BACK_T - 0.04, "min", BACK_T + 0.13)}, U, deform=back_def,
-         edge=(0.25, 0.4, 0.3), n=(3, 1, 3), props=S)
+         edge=(0.25, 0.4, 0.3), n=(2, 1, 2), props=S)
 
     # ножки: одна геометрия, 4 экземпляра
     leg = None

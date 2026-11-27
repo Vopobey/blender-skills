@@ -28,6 +28,11 @@ REGISTRY = {
     "combo": "cabinets",
     "chairx": "chairs", "chair": "chairs", "visitor": "chairs",
     **{k: "sofas" for k in ("sofa2", "sofa3", "sofa4", "armchair")},
+    **{k: "storage" for k in ("wardrobe", "wardrobe2", "shelf", "shelf2", "shelfc", "pedestal", "pedm", "pedh", "pedside",
+                              "officecab", "fridge", "serv", "credenza", "mezz", "addon", "wallcab", "plank", "coat", "safe")},
+    **{k: "beds" for k in ("bed", "bunk", "loft")},
+    **{k: "obstacles" for k in ("radiator", "convector", "shield", "ac", "pwall", "beam", "block", "step",
+                                "column", "columnr", "pipe")},
 }
 
 

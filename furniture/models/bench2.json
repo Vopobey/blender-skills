@@ -68,7 +68,6 @@
   "top": "dub_sonoma"
  },
  "slots": [
-  "mat_edge",
   "mat_metal",
   "mat_top"
  ],
@@ -110,8 +109,7 @@
    },
    "frame": "slot",
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -632,5 +630,5 @@
   }
  ],
  "tris": 2028,
- "kb": 25.5
+ "kb": 24.5
 }

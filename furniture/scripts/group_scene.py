@@ -38,6 +38,7 @@ def model_blend(mid, tmp):
 def main(title, ids, cols=5, samples=48, res=(2200, 1400)):
     tmp = tempfile.mkdtemp()
     parts = [(mid, *model_blend(mid, tmp)) for mid in ids]
+    parts.sort(key=lambda p: p[2][1])          # низкие впереди, высокие сзади
     C.reset(1, 1, 1)
     gap = 0.6
     rows = [parts[i:i + cols] for i in range(0, len(parts), cols)]

@@ -207,7 +207,7 @@ def ldsp_set(body="oreh_dallas", top="oreh_dallas", front="antracit", metal="#c8
         body=mat("mat_body", cat[body]["edgeHex"], tex=body, rough=0.5),
         top=mat("mat_top", cat[top]["edgeHex"], tex=top, rough=0.45),
         front=mat("mat_front", cat[front]["edgeHex"], tex=front, rough=0.5),
-        edge=mat("mat_edge", cat[top]["edgeHex"], rough=0.45),   # кромка = средний цвет (оценка)
+        edge=mat("mat_edge", cat[body]["edgeHex"], rough=0.45),  # кромка корпуса = средний цвет (оценка)
         metal=(mat("mat_metal", metal, rough=0.3, metal=1.0) if metal_finish == "chrome"
                else mat("mat_metal", metal, rough=0.5, metal=0.4)),      # порошковая окраска
         glass=mat("mat_glass", "#3a2a1e", rough=0.05, alpha=0.45),
@@ -270,6 +270,8 @@ def panel(name, fit, face_mat, edge_mat=None, bevel=0.002, segs=2, props=None):
     ctr = V((lo["x"] + hi["x"]) / 2, (lo["y"] + hi["y"]) / 2, (lo["z"] + hi["z"]) / 2)
     size_b = (size_p[0], size_p[2], size_p[1])
     bm = _panel_bm(size_b, ctr, bevel, segs)
+    if face_mat.name == "mat_top":      # кромка столешницы — того же декора, что столешница
+        edge_mat = None
     mats = [face_mat] + ([edge_mat] if edge_mat else [])
     thin = min(range(3), key=lambda i: size_b[i])
     if edge_mat:
@@ -407,6 +409,8 @@ def slab(name, outline, y0, y1, fit, face_mat, edge_mat=None, bevel=0.002, segs=
         rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
         bmesh.ops.bevel(bm, geom=rims, offset=min(bevel, (y1 - y0) * 0.45), segments=segs, profile=0.5,
                         affect="EDGES", clamp_overlap=True)
+    if face_mat.name == "mat_top":
+        edge_mat = None
     mats = [face_mat] + ([edge_mat] if edge_mat else [])
     if edge_mat:
         for fc in bm.faces:
@@ -677,6 +681,13 @@ def section_layout(rules, W=None):
     return dict(n=n, cs=cs, w=w, walls=walls, variant=var)
 
 
+def cells(r):
+    """Раскладка ячеек ящиков по умолчанию: (n, высота ячейки, низ)."""
+    a, b = ev(r["from"], "y"), ev(r["to"], "y")
+    n = max(r.get("min", 1), round((b - a) / r["pitch"]))
+    return n, (b - a) / n, a
+
+
 def use_first_slot(rules):
     """Детали секции строятся в первой ячейке раскладки по умолчанию."""
     L = section_layout(rules)
@@ -721,6 +732,15 @@ def expand_repeats():
             continue
         r = json.loads(o["repeat"])
         a, b = ev(r["from"], "y"), ev(r["to"], "y")
+        if r.get("mode") == "cells":       # ящики: деталь построена в нижней ячейке
+            n = max(r.get("min", 1), round((b - a) / r["pitch"]))
+            ch = (b - a) / n
+            for i in range(1, n):
+                c = o.copy()
+                c["helper"] = True
+                link(c)
+                c.location.z += i * ch
+            continue
         n = max(0, round((b - a) / r["pitch"]) - 1)
         ys = [a + (b - a) * (i + 1) / (n + 1) for i in range(n)]
         cur = (o.matrix_world @ Vector(o.bound_box[0])).z + r["t"] / 2

@@ -87,8 +87,7 @@
     ]
    },
    "materials": [
-    "mat_top",
-    "mat_edge"
+    "mat_top"
    ]
   },
   {
@@ -535,5 +534,5 @@
   }
  ],
  "tris": 1812,
- "kb": 22.4
+ "kb": 21.6
 }
