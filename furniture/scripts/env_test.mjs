@@ -13,6 +13,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const THREE_DIR = arg('--three', null), PORT = +arg('--port', 8770);
 const OUT = path.join(ROOT, 'renders', 'env');
+// --file другой_index.html (из planner/), --envdir папка с текстурами окружения (сравнение «до/после»)
+const FILE = arg('--file', 'index.html'), ENVDIR = arg('--envdir', null);
 fs.mkdirSync(OUT, {recursive: true});
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm'};
@@ -21,8 +23,11 @@ const server = http.createServer((req, res) => {
   // models.php?f=X (закрытая выдача на хостинге) -> models/X; planner/models|textures -> models|textures
   const mq = req.url.match(/^\/planner\/models\.php\?(?:t=[^&]*&)?f=([a-z0-9_.]+)/);
   let u = mq ? '/models/' + mq[1] : decodeURIComponent(req.url.split('?')[0]).replace(/^\/planner\/(models|textures)\//, '/$1/');
-  const p = path.join(ROOT, u);
-  if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  if (u === '/planner/index.html') u = '/planner/' + FILE;
+  let p = path.join(ROOT, u);
+  if (ENVDIR && u.startsWith('/textures/env/')) p = path.join(ENVDIR, u.slice(14));
+  else if (!p.startsWith(ROOT)) { res.writeHead(404); return res.end(); }
+  if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {'Content-Type': MIME[path.extname(p)] || 'application/octet-stream'});
   fs.createReadStream(p).pipe(res);
 });

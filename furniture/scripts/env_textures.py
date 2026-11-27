@@ -280,11 +280,44 @@ FLOORS = [
     ("walnut", "Доска «Орех» широкая 1800×225", "planks", dict(tile=1800, pw=225, light=(126, 86, 58), dark=(70, 44, 29), seed=103), 1800, 0.42),
     ("herring", "Паркет ёлочка дуб 600×100", "herring", dict(W=100, k=6, light=(200, 160, 110), dark=(150, 108, 68), seed=104), None, 0.4),
     ("tile", "Керамогранит светлый 600×600", "tiles", dict(tile=600, cnt=2, grout=2.5, base=(214, 211, 204), var=0.04, grout_c=(178, 175, 170), seed=105), 1200, 0.32),
-    ("tile_dark", "Керамогранит тёмный 600×600", "tiles", dict(tile=600, cnt=2, grout=2.5, base=(78, 78, 80), var=0.07, grout_c=(52, 52, 54), seed=106), 1200, 0.38),
+    ("tile_dark", "Керамогранит графит 600×600", "tiles", dict(tile=600, cnt=2, grout=2.5, base=(78, 78, 80), var=0.07, grout_c=(52, 52, 54), seed=106), 1200, 0.38),
     ("grey", "Микроцемент серый", "concrete", dict(base=(168, 166, 160), seed=107), 2000, 0.72),
     ("carpet", "Ковролин офисный серый (плитка 500×500)", "carpet", dict(base=(108, 110, 114), seed=108), 1000, 0.95),
     ("pvc", "ПВХ / линолеум офисный", "pvc", dict(base=(190, 186, 176), seed=109), 1000, 0.55),
 ]
+
+
+# Светлота пола (L*, CIELAB) подобрана так, чтобы пол отличался от декоров палитры мебели
+# (венге 10, антрацит 25, орех 31, серый 61, дуб сонома светлый 71, белый 93) не меньше чем на ~10:
+# иначе мебель «сливается» с полом. Свободные полосы: 41–51 и 80–83.
+TARGET_L = {"oak": 51, "birch": 82, "walnut": 43, "herring": 48, "tile": 82,
+            "tile_dark": 42, "grey": 50, "carpet": 46, "pvc": 49}
+
+
+def lstar(col):
+    c = np.clip(col, 0, 1)
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    Y = c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722
+    f = np.where(Y > 0.008856, np.cbrt(Y), 7.787 * Y + 16 / 116)
+    return float((116 * f - 16).mean())
+
+
+def tone_to(col, L):
+    """Сдвиг светлоты к цели L*: темнее — умножением, светлее — «к белому» (рисунок и швы сохраняются)."""
+    L0 = lstar(col)
+    if abs(L0 - L) < 0.3:
+        return col
+    dark = L < L0
+    lo, hi = 0.0, 1.0
+    for _ in range(30):
+        k = (lo + hi) / 2
+        c = col * k if dark else 1 - (1 - col) * k
+        brighter = lstar(c) > L
+        if dark:
+            hi, lo = (k, lo) if brighter else (hi, k)
+        else:
+            lo, hi = (k, hi) if brighter else (lo, k)
+    return c
 
 
 def main():
@@ -314,6 +347,7 @@ def main():
         else:
             col, h = pvc(rgb(P["base"]), P["seed"])
             nstr, nscale = 0.8, 0.25
+        col = tone_to(col, TARGET_L[key])
         b = save(col, f"floor_{key}.jpg", 80)
         b5 = save(col, f"floor_{key}_512.jpg", 80, size=512)
         nm = save(normal_from_height(h, nstr), f"floor_{key}_normal.jpg", 58 if key == "carpet" else 78, normal=True)
