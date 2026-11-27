@@ -18,7 +18,9 @@ const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'applicat
   '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm'};
 // planner/models и planner/textures -> models/ и textures/ (как на хостинге рядом с планировщиком)
 const server = http.createServer((req, res) => {
-  let u = decodeURIComponent(req.url.split('?')[0]).replace(/^\/planner\/(models|textures)\//, '/$1/');
+  // models.php?f=X (закрытая выдача на хостинге) -> models/X; planner/models|textures -> models|textures
+  const mq = req.url.match(/^\/planner\/models\.php\?(?:t=[^&]*&)?f=([a-z0-9_.]+)/);
+  let u = mq ? '/models/' + mq[1] : decodeURIComponent(req.url.split('?')[0]).replace(/^\/planner\/(models|textures)\//, '/$1/');
   const p = path.join(ROOT, u);
   if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, {'Content-Type': MIME[path.extname(p)] || 'application/octet-stream'});
