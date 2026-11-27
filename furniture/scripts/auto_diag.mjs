@@ -63,7 +63,10 @@ const PLAN = {R1: ['exec', 'meet', 'lounge'], R2: ['exec', 'os6', 'meet', 'loung
   R7: ['os6', 'os12', 'os20', 'meet'], R8: ['exec', 'os6', 'os12', 'meet', 'lounge']};
 
 const browser = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
-const page = await browser.newPage({viewport: {width: 1760, height: 900}, deviceScaleFactor: 1});
+// --cpu N — замедлить процессор в N раз (оценка телефона), --phone — экран 390×844
+const PHONE = process.argv.includes('--phone'), CPU = +arg('--cpu', 1);
+const page = await browser.newPage(PHONE ? {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true} : {viewport: {width: 1760, height: 900}, deviceScaleFactor: 1});
+if (CPU > 1) { const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', {rate: CPU}); }
 const errs = new Set();
 page.on('pageerror', e => errs.add(e.message));
 if (THREE_DIR) await page.route('https://cdn.jsdelivr.net/npm/three@0.163.0/**', route => {
@@ -97,6 +100,8 @@ const METRICS = () => {
   const D = {};
   // 1. пересечения и выход за стены (по планировщику)
   D.overlaps = pl.conf().length;
+  const nm = id => { const i = P.items.find(q => q.id === id); return i ? (i.name || C[i.t].name) + '@' + (i.elev || 0) : id; };
+  D.confPairs = pl.conf().map(c => nm(c.a) + ' × ' + nm(c.b) + ' ' + (c.k || ''));
   D.narrow = pl.nar || 0;
   // 2. двери (проём шириной двери, глубиной ширина+0,3 м внутрь) и окна (0,45 м перед окном — высокая мебель >1 м)
   let doorBlk = 0, winBlk = 0; const doorPos = [], winPos = [];
@@ -166,7 +171,7 @@ for (const R of ROOMS) {
       for (const c of (R.cols || [])) { const it = pl.addItem('column', {x: c[0], z: c[1]}); it.x = c[0]; it.z = c[1]; }
       for (const [t, k] of S.items) for (let i = 0; i < k; i++) pl.addItem(t);
       pl.loadState(pl.state); pl.select(null);
-      const t0 = performance.now(); const r = pl.autoPlace(OPTS); const ms = performance.now() - t0;
+      const t0 = performance.now(); const r = await pl.autoPlace(OPTS); const ms = performance.now() - t0; if (r) { r.S = null; r.ap = window.__ap; window.__ap = null; }
       pl.select(null); pl.setMode('3d');
       return {r, ms: Math.round(ms), n: pl.state.items.filter(i => !pl.CAT[i.t].obst).length};
     }, {R, S, OPTS});
@@ -178,7 +183,7 @@ for (const R of ROOMS) {
     await shot(tag + '_3d');
     await page.evaluate(() => { window.__planner.setMode('plan'); document.querySelector('#tFit').click(); });
     await shot(tag + '_plan');
-    rows.push({room: R.id, roomName: R.name, scen: sk, scenName: S.name, items: res.n, placed: res.r.placed, total: res.r.total, fail: res.r.fail, tight: res.r.tight, split: res.r.split, ms: res.ms, ...m});
+    rows.push({room: R.id, roomName: R.name, scen: sk, scenName: S.name, items: res.n, placed: res.r.placed, total: res.r.total, fail: res.r.fail, tight: res.r.tight, split: res.r.split, ms: res.ms, prof: res.r.prof, ap: res.r.ap, tried: res.r.tried, variant: res.r.variant, variants: res.r.variants, issues: res.r.issues, ...m});
     process.stdout.write('.');
   }
 }
