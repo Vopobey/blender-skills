@@ -1,0 +1,93 @@
+"""Проверка бюджета моделей: python scripts/check_budget.py [--md]
+
+Читает models/*.glb (Draco-счётчики берутся из accessors), считает треугольники
+с учётом экземпляров (сколько реально рисуется при размере по умолчанию:
+скрытые варианты d1 и перегородки не считаются), размер файла, сравнивает с
+нормой и жёстким пределом из ZADANIE (раздел 1). Код выхода 1, если превышен
+жёсткий предел.
+"""
+import glob
+import json
+import os
+import struct
+import sys
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+MODELS = os.path.join(ROOT, "models")
+TEX = os.path.join(ROOT, "textures")
+
+# группа -> (норма тр., предел тр.); КБ: норма 400 (кресла/диваны 700 по согласованию), предел 1024
+TRIS = {"Столы": (8000, 12000), "Хранение": (8000, 12000), "Сидения": (20000, 30000),
+        "Кровати": (6000, 10000), "Препятствия": (6000, 10000)}
+KB = {"Сидения": (700, 1024)}
+LO = (2000, 2000)
+
+
+def glb_json(path):
+    b = open(path, "rb").read()
+    n = struct.unpack("<I", b[12:16])[0]
+    return json.loads(b[20:20 + n])
+
+
+def tris(g):
+    per_mesh = []
+    for m in g.get("meshes", []):
+        t = 0
+        for p in m["primitives"]:
+            if p.get("mode", 4) != 4:
+                continue
+            acc = g["accessors"][p["indices"]] if "indices" in p else g["accessors"][p["attributes"]["POSITION"]]
+            t += acc["count"] // 3
+        per_mesh.append(t)
+    total = 0
+    for nd in g.get("nodes", []):
+        if "mesh" not in nd:
+            continue
+        ex = nd.get("extras", {})
+        if ex.get("variant") not in (None, "d2") or ex.get("role") == "partition":
+            continue
+        total += per_mesh[nd["mesh"]]
+    return total
+
+
+def main(md=False):
+    rows, bad = [], False
+    for path in sorted(glob.glob(os.path.join(MODELS, "*.glb"))):
+        name = os.path.basename(path)[:-4]
+        if name.startswith("_"):
+            continue
+        base = name[:-3] if name.endswith("_lo") else name
+        meta = json.load(open(os.path.join(MODELS, base + ".json"), encoding="utf-8")) if os.path.exists(
+            os.path.join(MODELS, base + ".json")) else {}
+        grp = meta.get("group", "?")
+        kb = os.path.getsize(path) / 1024
+        t = tris(glb_json(path))
+        tn, th = LO if name.endswith("_lo") else TRIS.get(grp, (8000, 12000))
+        kn, kh = KB.get(grp, (400, 1024))
+        if kb > kh or t > th:
+            st, bad = "ПРЕВЫШЕН ПРЕДЕЛ", True
+        elif kb > kn or t > tn:
+            st = "выше нормы"
+        else:
+            st = "ok"
+        rows.append((name, grp, round(kb, 1), t, f"≤{kn}/{kh}", f"≤{tn}/{th}", st))
+    tex_mb = sum(os.path.getsize(p) for p in glob.glob(os.path.join(TEX, "*.*"))
+                 if not p.endswith((".md", ".json")) and "sheet" not in p) / 2 ** 20
+    mod_mb = sum(r[2] for r in rows) / 1024
+    hdr = ("тип", "группа", "КБ", "треуг.", "КБ норма/предел", "тр. норма/предел", "статус")
+    if md:
+        print("| " + " | ".join(hdr) + " |")
+        print("|" + "---|" * len(hdr))
+        for r in rows:
+            print("| " + " | ".join(str(c) for c in r) + " |")
+    else:
+        print(f"{hdr[0]:14} {hdr[1]:12} {hdr[2]:>7} {hdr[3]:>7}  {hdr[4]:16} {hdr[5]:18} {hdr[6]}")
+        for r in rows:
+            print(f"{r[0]:14} {r[1]:12} {r[2]:7} {r[3]:7}  {r[4]:16} {r[5]:18} {r[6]}")
+    print(f"\nВсего моделей: {len(rows)}, {mod_mb:.2f} МБ (норма ≤25, предел 40). "
+          f"Текстуры: {tex_mb:.2f} МБ (норма ≤15, предел 25).")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main("--md" in sys.argv))

@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тест вариантов мебели</title>
+<style>
+  :root { --bg:#f3f3f1; --panel:#ffffff; --ink:#1d1d1f; --mute:#6b6b70; --line:#dcdcd8; --acc:#2f6fdf; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#1b1c1e; --panel:#242528; --ink:#ececec; --mute:#a0a0a6; --line:#3a3b3f; --acc:#7aa7ff; } }
+  :root[data-theme="dark"] { --bg:#1b1c1e; --panel:#242528; --ink:#ececec; --mute:#a0a0a6; --line:#3a3b3f; --acc:#7aa7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif; }
+  #app { display:grid; grid-template-columns: 300px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; overflow:auto; }
+  h1 { font-size:16px; margin:0 0 12px; }
+  label { display:block; margin:10px 0 4px; color:var(--mute); font-size:12px; }
+  select, input[type=range] { width:100%; }
+  .row { display:flex; gap:6px; margin-top:10px; }
+  button { flex:1; padding:6px; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:6px; cursor:pointer; }
+  #info { margin-top:14px; font-size:12px; color:var(--mute); white-space:pre-line; }
+  canvas { display:block; width:100%; height:100%; }
+  @media (max-width: 700px) { #app { grid-template-columns: 1fr; grid-template-rows: auto 60vh; height:auto; } aside { border-right:0; } }
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.163.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.163.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>Тест вариантов мебели</h1>
+    <label>Тип</label><select id="type"></select>
+    <label>Ширина <span id="vw"></span></label><input id="w" type="range" step="0.01">
+    <label>Глубина <span id="vd"></span></label><input id="d" type="range" step="0.01">
+    <label>Высота <span id="vh"></span></label><input id="h" type="range" step="0.01">
+    <div class="row"><button data-set="min">min</button><button data-set="def">по умолч.</button><button data-set="max">max</button></div>
+    <div id="slots"></div>
+    <div id="info"></div>
+  </aside>
+  <main id="view"></main>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLB, loadTemplate, instantiate, textureCatalog, setMaterialTexture, applyDefaults} from './glb_variants.js';
+
+const TYPES = ['exec', 'combo', 'chairx'];        // пополняется по мере готовности групп
+const $ = id => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf0f0ee);
+const cam = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
+const ctl = new OrbitControls(cam, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b4ac, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-2.5, 4, 3); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -2.5, right: 2.5, top: 2.5, bottom: -2.5});
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0xe4e2dd, roughness: 1}));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+// линейка 1 м
+const ruler = new THREE.Group();
+for (let i = 0; i < 10; i++) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.004, 0.02), new THREE.MeshBasicMaterial({color: i % 2 ? 0xffffff : 0x222222}));
+  m.position.set(i * 0.1 + 0.05, 0.002, 0); ruler.add(m);
+}
+scene.add(ruler);
+
+let cur = null, tpl = null, it = null, cat = null;
+function resize() { const r = view.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); cam.aspect = r.width / r.height; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+function frame() {
+  const b = new THREE.Box3().setFromObject(cur), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+  const r = Math.max(s.x, s.y, s.z) * 0.5 + 0.3;
+  cam.position.set(c.x - r * 1.5, c.y + r * 0.9, c.z + r * 2.4);
+  ctl.target.copy(c); ctl.update();
+  ruler.position.set(b.min.x, 0, b.max.z + 0.12);
+}
+
+async function rebuild() {
+  if (cur) scene.remove(cur);
+  cur = instantiate(tpl, it);
+  scene.add(cur);
+  await applyDefaults(cur);
+  for (const [slot, id] of Object.entries(it.tex || {})) await setMaterialTexture(cur, slot, id);
+  frame();
+  const m = tpl.meta;
+  $('info').textContent = `${m.name} (${m.id})\nфайл ${m.file}: ${m.kb} КБ, ${m.tris} тр.` +
+    (m.fixed ? '\nразмер фиксированный' : `\nmin ${JSON.stringify(m.min)}\nmax ${JSON.stringify(m.max)}`) +
+    (m.estimate ? '\nmin/max — оценка, уточнить' : '');
+}
+
+function slotsUI() {
+  const m = tpl.meta, box = $('slots');
+  box.innerHTML = '';
+  for (const slot of ['top', 'body', 'front', 'fabric']) {
+    if (!m.slots.includes('mat_' + slot)) continue;
+    const opts = Object.values(cat).filter(t => t.slots.includes(slot));
+    if (!opts.length) continue;
+    const l = document.createElement('label'); l.textContent = 'Текстура: ' + slot;
+    const s = document.createElement('select'); s.dataset.slot = slot;
+    for (const t of opts) s.add(new Option(t.name, t.id));
+    const d = m.defaults[slot]; s.value = typeof d === 'string' ? d : d?.normal;
+    s.onchange = () => { it.tex = {...it.tex, [slot]: s.value}; setMaterialTexture(cur, slot, s.value); };
+    box.append(l, s);
+  }
+}
+
+async function setType(id) {
+  tpl = await loadTemplate(id);
+  const m = tpl.meta;
+  it = {w: m.size.w, d: m.size.d, h: m.size.h, tex: {}};
+  for (const k of ['w', 'd', 'h']) {
+    const el = $(k);
+    el.min = m.fixed ? m.size[k] : m.min[k]; el.max = m.fixed ? m.size[k] : m.max[k];
+    el.value = it[k]; el.disabled = !!m.fixed;
+  }
+  slotsUI(); upd(); await rebuild();
+}
+function upd() { for (const k of ['w', 'd', 'h']) $('v' + k).textContent = (+it[k]).toFixed(2) + ' м'; }
+for (const k of ['w', 'd', 'h']) $(k).oninput = e => { it[k] = +e.target.value; upd(); rebuild(); };
+document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
+  const m = tpl.meta, v = b.dataset.set;
+  for (const k of ['w', 'd', 'h']) it[k] = m.fixed || v === 'def' ? m.size[k] : m[v][k];
+  for (const k of ['w', 'd', 'h']) $(k).value = it[k];
+  upd(); rebuild();
+});
+
+// API для автотестов (Playwright): TV.set({type, w, d, h, tex:{slot:id}}) -> промис
+window.TV = {
+  async set(o) {
+    if (o.type && (!tpl || tpl.meta.id !== o.type)) { $('type').value = o.type; await setType(o.type); }
+    Object.assign(it, o.w ? {w: o.w} : {}, o.d ? {d: o.d} : {}, o.h ? {h: o.h} : {}, o.tex ? {tex: o.tex} : {});
+    upd(); await rebuild();
+    await new Promise(r => setTimeout(r, 300));
+    renderer.render(scene, cam);
+    const box = new THREE.Box3().setFromObject(cur);
+    return {size: box.getSize(new THREE.Vector3()).toArray().map(v => +v.toFixed(4)), nodes: cur.children.length};
+  },
+  view(az, el) {
+    const b = new THREE.Box3().setFromObject(cur), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    const r = Math.max(s.x, s.y, s.z) * 1.9 + 0.4;
+    cam.position.set(c.x + r * Math.sin(az) * Math.cos(el), c.y + r * Math.sin(el), c.z + r * Math.cos(az) * Math.cos(el));
+    ctl.target.copy(c); ctl.update(); renderer.render(scene, cam);
+  },
+};
+
+cat = await textureCatalog();
+for (const id of TYPES) $('type').add(new Option(id, id));
+$('type').onchange = e => setType(e.target.value);
+resize();
+await setType(TYPES[0]);
+renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+window.TV.ready = true;
+</script>
+</body>
+</html>
