@@ -114,7 +114,9 @@ const METRICS = () => {
   // 3. не параллельно ближайшей стене
   const wallAng = (x, z) => { let best = null, bd = 1e9; for (const w of W) { const d = segD([x, z], w.a, w.b); if (d < bd) { bd = d; best = w; } } return Math.atan2(best.dir[1], best.dir[0]); };
   const angOff = (r, a) => { let d = ((r + a) % (PI / 2) + PI / 2) % (PI / 2); return Math.min(d, PI / 2 - d); };
-  D.notParallel = items.filter(i => bid(i) !== 'round' && angOff(i.rot, wallAng(i.x, i.z)) > 0.03).length;
+  // параллельно ближайшей стене или главной (самой длинной) стене комнаты — у дуги мебель ставят ровно по прямым стенам
+  const mainW = W.reduce((a, b) => b.L > a.L ? b : a), mainA = Math.atan2(mainW.dir[1], mainW.dir[0]);
+  D.notParallel = items.filter(i => bid(i) !== 'round' && angOff(i.rot, wallAng(i.x, i.z)) > 0.03 && angOff(i.rot, mainA) > 0.03).length;
   // 4. кресло без стола (дальше 0,35 м от края любого стола)
   const tables = items.filter(i => cat(i) === 'Столы' && i.h > .6);
   const chairs = items.filter(i => ['chair', 'chairx'].includes(bid(i)));
@@ -130,7 +132,8 @@ const METRICS = () => {
   // 7. свет: рабочее место лицом к окну или спиной (±35°) — должно быть боком
   const face = c => [-Math.sin(c.rot), -Math.cos(c.rot)]; // направление взгляда сидящего: к столу
   const lookAt = c => { let best = null, bd = 1e9; for (const t of tables) { const d = Math.hypot(t.x - c.x, t.z - c.z); if (d < bd) { bd = d; best = t; } } if (!best) return null; const L = Math.hypot(best.x - c.x, best.z - c.z) || 1; return [(best.x - c.x) / L, (best.z - c.z) / L]; };
-  let lightBad = 0; for (const c of chairs.filter(c => bid(c) === 'chair')) { const f = lookAt(c); if (!f || !winPos.length) continue;
+  const deskOf = c => { let best = null, bd = 1e9; for (const t of tables) { const d = Math.hypot(t.x - c.x, t.z - c.z); if (d < bd) { bd = d; best = t; } } return best; };
+  let lightBad = 0; for (const c of chairs.filter(c => bid(c) === 'chair')) { const f = lookAt(c); if (!f || !winPos.length) continue; const t = deskOf(c); if (t && ['conf', 'round'].includes(bid(t))) continue; // переговорная — не рабочее место
     const w = winPos.reduce((a, b) => Math.hypot(b[0] - c.x, b[1] - c.z) < Math.hypot(a[0] - c.x, a[1] - c.z) ? b : a); const L = Math.hypot(w[0] - c.x, w[1] - c.z);
     if (L > 6) continue; const cs = (f[0] * (w[0] - c.x) + f[1] * (w[1] - c.z)) / L; if (Math.abs(cs) > Math.cos(35 * PI / 180)) lightBad++; }
   D.lightNotSide = lightBad;
