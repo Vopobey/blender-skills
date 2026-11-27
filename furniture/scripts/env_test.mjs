@@ -30,7 +30,9 @@ await new Promise(r => server.listen(PORT, r));
 
 const env = JSON.parse(fs.readFileSync(path.join(ROOT, 'textures', 'env', 'env_catalog.json'), 'utf8'));
 const floors = (arg('--floors', null) || env.floors.map(f => f.id).join(',')).split(',');
-const LOOKS = [[0, 'natural'], [1, 'volume'], [2, 'soft']];
+const LOOK_NAMES = ['natural', 'volume', 'soft', 'warm', 'evening'];
+const LOOKS = arg('--looks', '0,1,2').split(',').map(Number).map(i => [i, LOOK_NAMES[i]]);
+const PFX = arg('--prefix', '');
 
 const browser = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 const page = await browser.newPage({viewport: {width: 1700, height: 1000}, deviceScaleFactor: 1});
@@ -48,7 +50,7 @@ await page.goto(`http://localhost:${PORT}/planner/index.html`);
 await page.waitForFunction(() => window.__planner && window.__planner.state, null, {timeout: 60000});
 
 // сцена: 5×4 м, окно на стене 0, дверь на стене 2, мебель в типовых цветах палитры
-await page.evaluate(() => {
+await page.evaluate((process_white) => {
   const pl = window.__planner; pl.preset('blank');
   const P = pl.state, PI = Math.PI; P.name = 'Тест окружения 5×4'; P.room.h = 2.7; P.room.wall = '#f2f1ed';
   P.openings.push({id: 'w1', type: 'window', wall: 0, x: 0.6, w: 1.8, h: 1.5, sill: 0.85}, {id: 'd1', type: 'door', wall: 2, x: -1.6, w: 0.9, h: 2.05, sill: 0});
@@ -56,11 +58,11 @@ await page.evaluate(() => {
   const A = (t, x, z, rot, o) => { const d = C[t]; P.items.push({id: 'it' + (n++), t, name: d.name, w: d.w, d: d.d, h: d.hRoom ? P.room.h : d.h, x, z, rot: rot || 0, elev: d.elev || 0, base: t, ...(o || {})}); };
   A('exec', 0.5, -0.55, PI, {color: '#7b5437'}); A('chairx', 0.5, -1.45, 0, {color: '#5a3a28'});
   A('visitor', 0.1, 0.4, PI, {color: '#3b4f66'}); A('visitor', 0.9, 0.4, PI, {color: '#3b4f66'});
-  A('combo', 2.28, -1.2, -PI / 2, {color: '#7b5437'}); A('shelf2', 2.28, 0.6, -PI / 2, {color: '#d9bb8e'});
+  A('combo', 2.28, -1.2, -PI / 2, {color: process_white ? '#f1efe9' : '#7b5437'}); A('shelf2', 2.28, 0.6, -PI / 2, {color: '#d9bb8e'});
   A('sofa2', -2.05, 0.6, PI / 2, {color: '#9ba3a9'}); A('coffee', -1.25, 0.6, PI / 2, {color: '#f1efe9'});
   A('pedside', -0.7, -1.7, 0, {color: '#f1efe9'}); A('radiator', 0.6, -1.95, 0);
   pl.loadState(P);
-});
+}, !!arg('--white', ''));
 const settle = ms => page.waitForTimeout(ms);
 await settle(6000);
 const shots = [];
@@ -68,12 +70,13 @@ for (const fl of floors) {
   for (const [li, tag] of LOOKS) {
     await page.evaluate(([fl, li]) => { const pl = window.__planner, P = pl.state; P.room.floor = fl; P.room.look = {i: li, br: 0}; pl.loadState(P); pl.applySun(); }, [fl, li]);
     await settle(li === 0 ? 2500 : 1200);
-    const f = path.join(OUT, `${fl}_${tag}.png`);
+    const f = path.join(OUT, `${PFX}${fl}_${tag}.png`);
     await page.locator('#cv').screenshot({path: f});
     shots.push(f);
     process.stdout.write('.');
   }
 }
+if (process.argv.includes('--no-extra')) { await browser.close(); server.close(); console.log(`\nскриншотов: ${shots.length}`); if (errs.length) console.log([...new Set(errs)].join('\n')); process.exit(0); }
 // вид «Глазами»: потолок, окно, дверь
 await page.evaluate(() => { const pl = window.__planner, P = pl.state; P.room.floor = 'oak'; P.room.look = {i: 0, br: 0}; pl.loadState(P); pl.setMode('eye'); });
 await settle(3000);

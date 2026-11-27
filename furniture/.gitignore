@@ -4,3 +4,4 @@ textures/
 planner/
 __pycache__/
 *.pyc
+renders/ui/
