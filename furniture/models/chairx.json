@@ -288,5 +288,10 @@
   "file": "chairx_lo.glb",
   "tris": 1861,
   "kb": 17.6
- }
+ },
+ "renders": [
+  "renders/chairx_34.png",
+  "renders/chairx_front.png",
+  "renders/chairx_back34.png"
+ ]
 }
