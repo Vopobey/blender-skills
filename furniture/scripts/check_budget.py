@@ -115,7 +115,38 @@ def main(md=False):
             print(f"{r[0]:14} {r[1]:12} {r[2]:7} {r[3]:7}  {r[4]:16} {r[5]:18} {r[6]}")
     print(f"\nВсего моделей: {len(rows)}, {mod_mb:.2f} МБ (норма ≤25, предел 40). "
           f"Текстуры: {tex_mb:.2f} МБ (норма ≤15, предел 25).")
+    bad |= check_env()
     return 1 if bad else 0
+
+
+def check_env():
+    """Текстуры окружения (textures/env): base ≤250 КБ, normal ≤150 КБ, нормаль стен ≤256 px,
+    все вместе ≤6 МБ."""
+    from PIL import Image
+    env = os.path.join(TEX, "env")
+    if not os.path.isdir(env):
+        print("\nТекстуры окружения: нет папки textures/env")
+        return False
+    bad = False
+    print("\nТекстуры окружения (textures/env):")
+    print(f"{'файл':34} {'КБ':>6} {'px':>9}  лимит   статус")
+    total = 0
+    for f in sorted(os.listdir(env)):
+        if not f.endswith((".jpg", ".webp", ".png")):
+            continue
+        p = os.path.join(env, f)
+        kb = os.path.getsize(p) / 1024
+        total += kb
+        w, h = Image.open(p).size
+        lim = 150 if "normal" in f else 250
+        px_ok = not (f.startswith("wall_") and max(w, h) > 256)
+        st = "ok" if kb <= lim and px_ok else "ПРЕВЫШЕН"
+        bad |= st != "ok"
+        print(f"{f:34} {kb:6.1f} {w:>4}×{h:<4}  ≤{lim:<4}  {st}")
+    st = "ok" if total <= 6 * 1024 else "ПРЕВЫШЕН"
+    bad |= st != "ok"
+    print(f"Всего окружение: {total / 1024:.2f} МБ (предел 6 МБ) — {st}")
+    return bad
 
 
 if __name__ == "__main__":

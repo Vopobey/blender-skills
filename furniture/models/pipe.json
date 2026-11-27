@@ -42,7 +42,7 @@
  },
  "defaults": {},
  "slots": [
-  "mat_metal"
+  "mat_body"
  ],
  "photo": null,
  "anchors": [
@@ -82,7 +82,7 @@
    },
    "m": 0.0001,
    "materials": [
-    "mat_metal"
+    "mat_body"
    ]
   },
   {
@@ -204,5 +204,5 @@
   }
  ],
  "tris": 368,
- "kb": 6.4
+ "kb": 6.5
 }

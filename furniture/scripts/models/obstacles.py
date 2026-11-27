@@ -30,7 +30,7 @@ SPEC = {
                    {"note": "высота обычно = высоте помещения (hRoom)"}),
     "columnr": spec("Колонна круглая", (0.4, 2.7, 0.4), {"w": 0.2, "d": 0.2, "h": 2.0}, {"w": 1.2, "d": 1.2, "h": 6.0}, "#d8d6d1",
                     {"square": True, "note": "диаметр = ширина; высота обычно = высоте помещения"}),
-    "pipe": spec("Труба / стояк", (0.14, 2.7, 0.14), {"w": 0.03, "d": 0.03, "h": 1.0}, {"w": 0.4, "d": 0.4, "h": 6.0}, "#c8c9cc",
+    "pipe": spec("Труба / стояк", (0.14, 2.7, 0.14), {"w": 0.03, "d": 0.03, "h": 1.0}, {"w": 0.4, "d": 0.4, "h": 6.0}, "#e4e4e1",
                  {"square": True, "note": "диаметр = ширина"}),
 }
 
@@ -42,7 +42,8 @@ def full(name, M, y=("min", 0, "max", 0), bevel=0.004, inset=0.0, z=None, m=None
 
 def build(mid):
     sp = SPEC[mid]
-    body = C.mat("mat_body", sp["color"], rough=0.55)
+    body = (C.mat("mat_body", sp["color"], rough=0.4, metal=0.3) if mid == "pipe"      # крашеный металл, окрашивается
+            else C.mat("mat_body", sp["color"], rough=0.55))
     dark = C.mat("plastic_black", "#2a2b2d", rough=0.5)
     chrome = C.mat("mat_metal", "#c8c8cc", rough=0.25, metal=1.0)
     W, H, D = sp["size"]
@@ -99,7 +100,7 @@ def build(mid):
     elif mid in ("columnr", "pipe"):
         r = W / 2
         C.cyl_fit("shaft", r, {"x": [[0, 0], [0, 0]], "y": ax("y", "min", 0, "max", 0), "z": [[0, 0], [0, 0]]},
-                  chrome if mid == "pipe" else body, segs=40 if mid == "columnr" else 24)
+                  body, segs=40 if mid == "columnr" else 24)
         o = [x for x in __import__("bpy").context.scene.objects if x.name == "shaft"][0]
         # радиус тянется вместе с шириной (fit по x/z — край–край)
         o["fit"] = C.json.dumps({"x": ax("x", "min", 0, "max", 0), "y": ax("y", "min", 0, "max", 0),

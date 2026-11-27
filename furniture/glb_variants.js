@@ -264,10 +264,11 @@ export async function setMaterialTexture(root, slot, textureId, opts = {}) {
   return true;
 }
 
-/** Старая окраска it.color (hex): красит mat_body и mat_front (у мягкой мебели — mat_fabric). */
+/** Старая окраска it.color (hex): красит mat_body, mat_front и mat_top (у мягкой мебели — mat_fabric).
+ *  Столешница тоже — в старых проектах планировщика предмет красился целиком. */
 export function setColor(root, hex) {
   const mats = root.userData.materials;
-  const targets = ['mat_body', 'mat_front'].filter(n => mats.has(n));
+  const targets = ['mat_body', 'mat_front', 'mat_top'].filter(n => mats.has(n));
   if (!targets.length && mats.has('mat_fabric')) targets.push('mat_fabric');
   for (const n of targets) {
     const m = mats.get(n);
