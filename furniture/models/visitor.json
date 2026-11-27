@@ -1,0 +1,78 @@
+{
+ "id": "visitor",
+ "name": "Стул посетителя",
+ "group": "Сидения",
+ "file": "visitor.glb",
+ "size": {
+  "w": 0.46,
+  "d": 0.52,
+  "h": 0.85
+ },
+ "bbox": {
+  "min": [
+   -0.23,
+   0.0,
+   -0.2886
+  ],
+  "max": [
+   0.23,
+   0.8375,
+   0.258
+  ]
+ },
+ "fixed": true,
+ "min": null,
+ "max": null,
+ "steps": null,
+ "estimate": null,
+ "rules": {
+  "note": "стул не растягивается; дальний план — visitor_lo.glb"
+ },
+ "defaults": {
+  "fabric": {
+   "color": "#1d1d1f",
+   "normal": "gen_fabric"
+  }
+ },
+ "slots": [
+  "mat_fabric",
+  "mat_metal"
+ ],
+ "photo": "ref/types/Стул ИЗО.jpg",
+ "anchors": [
+  {
+   "name": "fix_body",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "materials": [
+    "mat_metal",
+    "plastic_black",
+    "mat_fabric"
+   ]
+  }
+ ],
+ "tris": 5252,
+ "kb": 21.9,
+ "lo": {
+  "file": "visitor_lo.glb",
+  "tris": 1900,
+  "kb": 13.9
+ },
+ "renders": [
+  "renders/visitor_34.png",
+  "renders/visitor_front.png",
+  "renders/visitor_back34.png"
+ ]
+}

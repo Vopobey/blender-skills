@@ -45,7 +45,7 @@ export function loadTemplate(id, file) {
     ]);
     const scene = gltf.scene;
     scene.traverse(o => {
-      for (const k of ['fit', 'pos', 'repeat']) if (o.userData[k] !== undefined) o.userData[k] = parse(o.userData[k]);
+      for (const k of ['fit', 'pos', 'repeat', 'knots']) if (o.userData[k] !== undefined) o.userData[k] = parse(o.userData[k]);
       if (o.isMesh) {
         o.castShadow = o.receiveShadow = true;
         const pa = o.geometry.attributes.position;
@@ -90,6 +90,18 @@ function uvMeters(geo, slot, topLongX) {
   uv.needsUpdate = true;
 }
 
+function remapKnots(c, K, axis, S, slot) {
+  const e = i => evA(K[i][1], axis, S, slot);
+  if (c <= K[0][0]) return e(0) + (c - K[0][0]);
+  for (let i = 0; i < K.length - 1; i++) {
+    if (c <= K[i + 1][0]) {
+      const t = (c - K[i][0]) / ((K[i + 1][0] - K[i][0]) || 1);
+      return e(i) + t * (e(i + 1) - e(i));
+    }
+  }
+  return e(K.length - 1) + (c - K[K.length - 1][0]);
+}
+
 function fitMeshes(node, S, slot, yOverride) {
   const f = node.userData.fit;
   const q = {};
@@ -104,9 +116,10 @@ function fitMeshes(node, S, slot, yOverride) {
     const box = node.userData._origBox || (node.userData._origBox = boxOfNode(node));
     const pa = new THREE.BufferAttribute(new Float32Array(orig.length), 3);
     for (let i = 0; i < orig.length; i += 3) {
-      pa.array[i] = remap(orig[i], box.min.x, box.max.x, q.x[0], q.x[1], GLB.margin);
-      pa.array[i + 1] = remap(orig[i + 1], box.min.y, box.max.y, q.y[0], q.y[1], GLB.margin);
-      pa.array[i + 2] = remap(orig[i + 2], box.min.z, box.max.z, q.z[0], q.z[1], GLB.margin);
+      const mg = node.userData.m || GLB.margin, K = node.userData.knots || {};
+      pa.array[i] = K.x ? remapKnots(orig[i], K.x, 'x', S, slot) : remap(orig[i], box.min.x, box.max.x, q.x[0], q.x[1], mg);
+      pa.array[i + 1] = K.y ? remapKnots(orig[i + 1], K.y, 'y', S, slot) : remap(orig[i + 1], box.min.y, box.max.y, q.y[0], q.y[1], mg);
+      pa.array[i + 2] = K.z ? remapKnots(orig[i + 2], K.z, 'z', S, slot) : remap(orig[i + 2], box.min.z, box.max.z, q.z[0], q.z[1], mg);
     }
     g.setAttribute('position', pa);
     if (!(g.attributes.normal.array instanceof Float32Array)) g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({length: g.attributes.normal.count * 3}, (_, i) => g.attributes.normal.getComponent(Math.floor(i / 3), i % 3)), 3));
@@ -151,6 +164,7 @@ export function instantiate(tpl, it) {
   const {scene, meta} = tpl;
   const fixed = meta.fixed;
   const S = fixed ? {x: meta.size.w, y: meta.size.h, z: meta.size.d} : {x: it.w, y: it.h, z: it.d};
+  if (meta.rules && meta.rules.square) S.z = S.x;          // круглый стол: диаметр по ширине
   const root = new THREE.Group();
   root.name = scene.name || meta.id;
   // свои материалы на экземпляр (для перекраски), геометрия общая
@@ -181,11 +195,14 @@ export function instantiate(tpl, it) {
         k.userData._origBox = node.userData._origBox || (node.userData._origBox = boxOfNode(node));
         fitMeshes(k, S, c.slot, c.y);
       } else if (ud.pos && !fixed) {
-        k.position.set(evA(ud.pos.x, 'x', S, ud.frame === 'slot' ? c.slot : null), evA(ud.pos.y, 'y', S), evA(ud.pos.z, 'z', S));
+        const sl = (ud.frame === 'slot' || ud.role === 'partition') ? c.slot : null;
+        k.position.set(evA(ud.pos.x, 'x', S, sl), evA(ud.pos.y, 'y', S), evA(ud.pos.z, 'z', S));
       }
       root.add(k);
     }
   }
+  // зеркальный вариант (эргономичный «правый» и т. п.): rules.flip = "mirrorX"
+  if (meta.rules && meta.rules.flip === 'mirrorX' && it.flip) root.scale.x = -1;
   root.userData = {type: meta.id, meta, materials: mats, size: {...S}};
   return root;
 }

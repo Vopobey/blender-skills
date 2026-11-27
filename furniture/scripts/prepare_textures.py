@@ -96,6 +96,36 @@ VISUAL = {
 }
 
 
+# --------------------------------------------------------------- бесшовные версии
+# Повторная визуальная проверка плитки 2x2 после make_seamless (заполняется по результату)
+VISUAL_AFTER = {k: "" for k in VISUAL}
+
+
+def _ramp(n, frac):
+    t = np.arange(n) / (n - 1)
+    d = np.minimum(t, 1 - t)
+    m = np.clip(d / frac, 0, 1)
+    return m * m * (3 - 2 * m)          # smoothstep: 0 у краёв, 1 в середине
+
+
+def make_seamless(a, frac=0.22):
+    """Бесшовность смешиванием с копией, сдвинутой на половину (по обеим осям).
+    У краёв берётся сдвинутая копия (её края — середина исходника, непрерывны
+    через стык), в центре — исходник. Дисперсия сохраняется (без «замыливания»)."""
+    mu = a.reshape(-1, 3).mean(0)
+    for axis in (0, 1):
+        n = a.shape[axis]
+        r = np.roll(a, n // 2, axis=axis)
+        m = _ramp(n, frac)
+        m = m[:, None, None] if axis == 0 else m[None, :, None]
+        k = np.sqrt(m * m + (1 - m) ** 2)
+        a = mu + (m * (a - mu) + (1 - m) * (r - mu)) / k
+    return np.clip(a, 0, 255)
+
+
+SEAMLESS_NOTE = "сделана бесшовной скриптом (смешивание краёв), исходник: textures/orig/"
+
+
 def main():
     cat_p = os.path.join(TEX, "catalog.json")
     cat = json.load(open(cat_p, encoding="utf-8"))
@@ -103,16 +133,25 @@ def main():
     for t in cat["textures"]:
         if t["id"].startswith("gen_"):
             continue
-        img = Image.open(os.path.join(TEX, t["base"])).convert("RGB")
+        src = os.path.join(TEX, "orig", t["base"])
+        if not os.path.exists(src):                      # первый запуск: сохранить исходник
+            os.makedirs(os.path.dirname(src), exist_ok=True)
+            os.replace(os.path.join(TEX, t["base"]), src)
+        img = Image.open(src).convert("RGB")
+        if t["id"] != "antracit":                        # однотонная — шва нет, не трогаем
+            arr = make_seamless(np.asarray(img, dtype=np.float32))
+            img = Image.fromarray(arr.astype(np.uint8))
+            t["seamlessMade"] = SEAMLESS_NOTE
+        img.save(os.path.join(TEX, t["base"]), quality=85)
         mean = np.asarray(img, dtype=np.float32).reshape(-1, 3).mean(0)
         t["edgeHex"] = "#%02x%02x%02x" % tuple(int(round(c)) for c in mean)
         if t.get("tileMm") in (None, 1000):
             t["tileMm"] = 1000
             t["estimate"] = sorted(set(t.get("estimate", []) + ["tileMm", "edgeHex"]))
         sx, sy, bx, by = seam_score(img)
-        vis = VISUAL.get(t["id"], "не проверено")
+        vis = VISUAL_AFTER.get(t["id"], "не проверено")
         ok = vis == ""
-        t["seam"] = {"x": sx, "y": sy, "toneX": bx, "toneY": by, "visual": vis or "шва нет",
+        t["seam"] = {"x": sx, "y": sy, "toneX": bx, "toneY": by, "visual": vis or "шва нет", "before": VISUAL.get(t["id"]),
                      "seamless": ok}
         t["grain"] = "V"
         rows.append((t["id"], sx, sy, bx, by, ok, os.path.getsize(os.path.join(TEX, t["base"]))))

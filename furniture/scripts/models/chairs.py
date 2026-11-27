@@ -1,4 +1,4 @@
-"""Кресла на крестовине (фиксированный размер, fixed: true). Сейчас: chairx.
+"""Кресла и стулья (фиксированный размер, fixed: true): chairx, chair (Chairman 696), visitor (ИЗО).
 Фото-образец chairx: ref/types/Кресло руководителя.jpg — пышное двухслойное
 сиденье, высокая спинка с отдельным валиком-подголовником и поясничной
 поддержкой, чёрные пластиковые петли-подлокотники с мягкими накладками,
@@ -25,6 +25,22 @@ SPEC = {
         P=dict(base_r=0.315, seat_w=0.56, seat_d=0.53, seat_top=0.565,
                back_w=0.55, back_h=0.56, back_t=0.15, recline=9, head_h=0.19,
                arm_x=0.305, arm_top=0.685),
+    ),
+    "chair": dict(
+        name="Кресло офисное", group="Сидения", size=(0.6, 1.05, 0.6), fixed=True,
+        min=None, max=None, steps=None,
+        defaults={"fabric": {"color": "#1d1d1f", "normal": "gen_fabric"}},
+        photo="ref/chairs/Chairman_696.jpg (ткань TW-01, сетка)", lo=True,
+        rules={"note": "кресло не растягивается; дальний план — chair_lo.glb"},
+        P=dict(base_r=0.265, seat_w=0.48, seat_d=0.47, seat_top=0.50),
+    ),
+    "visitor": dict(
+        name="Стул посетителя", group="Сидения", size=(0.46, 0.85, 0.52), fixed=True,
+        min=None, max=None, steps=None,
+        defaults={"fabric": {"color": "#1d1d1f", "normal": "gen_fabric"}},
+        photo="ref/types/Стул ИЗО.jpg", lo=True,
+        rules={"note": "стул не растягивается; дальний план — visitor_lo.glb"},
+        P={},
     ),
 }
 
@@ -194,12 +210,139 @@ def armrests(P, M, U, z0):
 
 def materials(model_id):
     f = SPEC[model_id]["defaults"]["fabric"]
-    return dict(fabric=C.mat("mat_fabric", f["color"], normal=f["normal"], rough=0.42, nstrength=0.35),
+    rough = 0.42 if f["normal"] == "gen_leather" else 0.85
+    return dict(fabric=C.mat("mat_fabric", f["color"], normal=f["normal"], rough=rough, nstrength=0.35),
                 plastic=C.mat("plastic_black", "#1b1b1c", rough=0.5),
                 metal=C.mat("mat_metal", "#c8c8cc", rough=0.25, metal=1.0))
 
 
+def smooth_path(pts, sub=4):
+    """Сглаживание ломаной сплайном Catmull-Rom (концы сохраняются)."""
+    P = [Vector(p) for p in pts]
+    P = [P[0]] + P + [P[-1]]
+    out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(sub):
+            t = k / sub
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+                              (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2])
+    return [tuple(v) for v in out]
+
+
+def bent_panel(name, mat, w_bot, w_top, z0, z1, y0, bend, t, levels=1, n=(6, 1, 5)):
+    """Изогнутая тонкая панель (сетка спинки): вогнута к сидящему (края вперёд, -Y)."""
+    def deform(v):
+        x, y, z = v
+        k = (z + 1) / 2                        # 0 низ .. 1 верх
+        w = w_bot + (w_top - w_bot) * k
+        return Vector((x * (w - w_top) / 2, -bend * x * x, 0))
+    return C.soft_cushion(name, (w_top, t, z1 - z0), (0, y0, (z0 + z1) / 2), mat, deform=deform,
+                          edge=(0.15, 0.4, 0.12), n=n, levels=levels)
+
+
+def panel_path(w_bot, w_top, z0, z1, y0, bend, inset=0.0, r=0.04, seg=4, dy=0.0):
+    """Контур изогнутой панели (для рамки и узоров) в осях Blender."""
+    pts = []
+    zb, zt = z0 + inset, z1 - inset
+    wb, wt = w_bot / 2 - inset, w_top / 2 - inset
+    corners = [((wt - r, zt - r), 0), ((-wt + r, zt - r), 90), ((-wb + r, zb + r), 180), ((wb - r, zb + r), 270)]
+    for (cx, cz), a0 in corners:
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg)
+            x, z = cx + r * math.cos(a), cz + r * math.sin(a)
+            u = x / (w_top / 2)
+            pts.append((x, y0 - bend * u * u + dy, z))
+    return pts
+
+
+def build_chair696(P, M, U):
+    """Chairman 696: сетчатая спинка в пластиковой рамке, петли-подлокотники."""
+    star_base(P, M)
+    top = P["seat_top"]
+    z0 = top - 0.075
+    net = C.mat("mesh_net", "#121214", rough=0.7, alpha=0.6, normal="gen_fabric", nstrength=0.6)
+    parts = gas_and_mech(M, z0)
+    parts.append(bx("_shell", (0.46, 0.44, 0.02), (0, -0.01, z0 + 0.01), M["plastic"], bevel=0.008))
+
+    def puff(v):
+        x, y, z = v
+        return Vector((0, 0, (0.016 * (1 - x * x) * (1 - y * y) - 0.012 * max(0.0, -y) ** 3) if z > 0 else 0))
+
+    parts.append(C.soft_cushion("_seat", (P["seat_w"], P["seat_d"], 0.065), (0, -0.015, top - 0.0325), U,
+                                deform=puff, edge=(0.25, 0.25, 0.45), n=(4, 4, 1)))
+    wb, wt, bz0, bz1, by, bend = 0.40, 0.45, 0.585, 1.035, 0.205, 0.05
+    back = [bent_panel("_net", net, wb, wt, bz0, bz1, by, bend, 0.008)]
+    back.append(C.sweep("_frame", panel_path(wb, wt, bz0, bz1, by, bend, r=0.05),
+                        C.rounded_rect_profile(0.03, 0.026, 0.008, 2), M["plastic"], closed=True))
+    for k, (iw, ih) in enumerate(((0.17, 0.11), (0.09, 0.055))):   # «D»-узор поясничной поддержки
+        zc = bz0 + 0.13
+        back.append(C.sweep(f"_lumbar{k}", panel_path(iw, iw, zc - ih / 2, zc + ih / 2, by, bend * (iw / wt) ** 2,
+                                                       r=0.025, dy=-0.006),
+                            C.rounded_rect_profile(0.012, 0.007, 0.003, 1), M["plastic"], closed=True))
+    back.append(C.sweep("_spine", [(0, by + 0.012, bz0 + 0.06), (0, by + 0.03, bz0 - 0.02), (0, 0.17, z0 - 0.02),
+                                   (0, 0.07, z0 - 0.035)], C.rounded_rect_profile(0.05, 0.016, 0.006, 2), M["plastic"]))
+    pivot = Vector((0, by, z0))
+    R = Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(7), 4, "X") @ Matrix.Translation(-pivot)
+    for o in back:
+        o.data.transform(R)
+    for s in (-1, 1):
+        path = [(s * 0.215, 0.17, 0.665), (s * 0.235, 0.05, 0.675), (s * 0.245, -0.10, 0.67), (s * 0.25, -0.17, 0.645),
+                (s * 0.25, -0.19, 0.6), (s * 0.24, -0.17, 0.53), (s * 0.225, -0.10, z0 + 0.01), (s * 0.16, -0.02, z0 - 0.005)]
+        back.append(C.sweep(f"_arm{s}", smooth_path(path, 4), C.rounded_rect_profile(0.045, 0.022, 0.009, 2), M["plastic"]))
+    return parts + back
+
+
+def build_iso(P, M, U):
+    """Стул ИЗО: каркас из трубы, мягкие сиденье и спинка с пластиковыми накладками."""
+    fm = M["frame"]
+    r = 0.0115
+    parts = []
+    for s in (-1, 1):
+        x = s * 0.215
+        parts.append(C.sweep(f"_ta{s}", [(x, -0.245, 0.012), (x, -0.225, 0.39), (x, -0.215, 0.415), (x, -0.19, 0.425),
+                                         (x, 0.13, 0.425)], C.circle_profile(r, 10), fm))
+        parts.append(C.sweep(f"_tb{s}", [(x, 0.255, 0.012), (x, 0.205, 0.40), (x, 0.195, 0.45), (x, 0.205, 0.55),
+                                         (x, 0.225, 0.66)], C.circle_profile(r, 10), fm))
+        for y, z in ((-0.245, 0.006), (0.255, 0.006)):
+            parts.append(cy(f"_cap{s}{y}", 0.013, 0.012, Vector((x, y, z)), M["plastic"], segs=12, bevel=0.003))
+    for y in (-0.15, 0.12):
+        parts.append(cy(f"_cross{y}", r * 0.9, 0.43, Vector((0, y, 0.418)), fm, axis="X", segs=10))
+    parts.append(bx("_seat_shell", (0.44, 0.40, 0.012), (0, -0.02, 0.437), M["plastic"], bevel=0.005))
+
+    def puff(v):
+        x, y, z = v
+        return Vector((0, 0, (0.012 * (1 - x * x) * (1 - y * y) - 0.01 * max(0.0, -y) ** 3) if z > 0 else 0))
+
+    parts.append(C.soft_cushion("_seat", (0.46, 0.42, 0.05), (0, -0.02, 0.468), U, deform=puff,
+                                edge=(0.3, 0.3, 0.5), n=(3, 3, 1)))
+
+    def bdef(v):
+        x, y, z = v
+        return Vector((0, -0.025 * x * x + (-0.008 * (1 - x * x) * (1 - z * z) if y < 0 else 0), 0))
+
+    back = [C.soft_cushion("_back", (0.44, 0.045, 0.27), (0, 0.21, 0.705), U, deform=bdef, edge=(0.3, 0.5, 0.35), n=(3, 1, 2)),
+            C.soft_cushion("_back_shell", (0.42, 0.012, 0.25), (0, 0.237, 0.705), M["plastic"],
+                           deform=lambda v: Vector((0, -0.025 * v[0] * v[0], 0)), edge=(0.2, 0.4, 0.2), n=(3, 1, 2), levels=1)]
+    pivot = Vector((0, 0.2, 0.45))
+    R = Matrix.Translation(pivot) @ Matrix.Rotation(-math.radians(8), 4, "X") @ Matrix.Translation(-pivot)
+    for o in back:
+        o.data.transform(R)
+    return parts + back
+
+
 def build(model_id):
+    if model_id in ("chair", "visitor"):
+        P = SPEC[model_id]["P"]
+        if model_id == "visitor":           # каркас ИЗО — чёрный порошковый (слот mat_metal)
+            C.mat("mat_metal", "#141416", rough=0.5, metal=0.4)
+        M = materials(model_id)
+        M["frame"] = M["metal"]
+        parts = build_chair696(P, M, M["fabric"]) if model_id == "chair" else build_iso(P, M, M["fabric"])
+        body = C.join(parts, "fix_body")
+        body["pos"] = '{"x":[0,0],"y":[0,0],"z":[0,0]}'
+        return
     P = SPEC[model_id]["P"]
     M = materials(model_id)
     U = M["fabric"]

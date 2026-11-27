@@ -23,9 +23,11 @@ import common as C  # noqa: E402
 
 # id -> модуль (параметрические семейства держат несколько id)
 REGISTRY = {
-    "exec": "desks",
+    **{k: "desks" for k in ("desk", "desk160", "exec", "corner", "conf", "round", "brief", "coffee", "reception",
+                            "ergo", "fold", "tshelf", "gdesk", "bench2", "bench4")},
     "combo": "cabinets",
-    "chairx": "chairs",
+    "chairx": "chairs", "chair": "chairs", "visitor": "chairs",
+    **{k: "sofas" for k in ("sofa2", "sofa3", "sofa4", "armchair")},
 }
 
 
@@ -36,13 +38,27 @@ def _scene_parts():
         if o.type != "MESH" or o.get("helper"):
             continue
         d = {"name": o.name}
-        for k in ("fit", "pos", "repeat", "frame", "variant", "role", "rotY"):
+        for k in ("fit", "pos", "repeat", "frame", "variant", "role", "rotY", "knots", "m"):
             if k in o.keys():
                 v = o[k]
                 d[k] = json.loads(v) if isinstance(v, str) and v[:1] in "[{" else v
         d["materials"] = [m.name for m in o.data.materials]
         parts.append(d)
     return parts
+
+
+def write_index():
+    """models/index.json — список готовых типов (для планировщика и test_variants.html)."""
+    import glob
+    items = []
+    for p in sorted(glob.glob(os.path.join(C.MODELS, "*.json"))):
+        if p.endswith("index.json"):
+            continue
+        j = json.load(open(p, encoding="utf-8"))
+        items.append({"id": j["id"], "name": j["name"], "group": j["group"], "file": j["file"],
+                      "lo": (j.get("lo") or {}).get("file"), "fixed": j.get("fixed", False)})
+    with open(os.path.join(C.MODELS, "index.json"), "w", encoding="utf-8") as f:
+        json.dump({"models": items}, f, ensure_ascii=False, indent=1)
 
 
 def build(model_id, render=False, samples=64, res=1000):
@@ -86,11 +102,13 @@ def build(model_id, render=False, samples=64, res=1000):
         mod.build(model_id)
         C.finalize(model_id)
     if render:
+        C.expand_sections(spec.get("rules", {}))
         C.expand_repeats()
         C.setup_studio()
         info["renders"] = [os.path.relpath(p, C.ROOT) for p in C.render_views(model_id, samples=samples, res=res)]
     with open(os.path.join(C.MODELS, f"{model_id}.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, ensure_ascii=False, indent=1)
+    write_index()
     print(f"DONE {model_id}: {info['kb']} КБ, {tris} тр., {round(time.time() - t0)} c")
     return info
 

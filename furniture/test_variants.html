@@ -42,9 +42,10 @@
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {GLB, loadTemplate, instantiate, textureCatalog, setMaterialTexture, applyDefaults} from './glb_variants.js';
 
-const TYPES = ['exec', 'combo', 'chairx'];        // пополняется по мере готовности групп
+const TYPES = (await fetch('models/index.json').then(r => r.json())).models.map(m => m.id);
 const $ = id => document.getElementById(id);
 const view = $('view');
 const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
@@ -55,12 +56,14 @@ renderer.toneMapping = THREE.NeutralToneMapping;
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf0f0ee);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
 const cam = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
 const ctl = new OrbitControls(cam, renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b4ac, 1.4));
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b4ac, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(-2.5, 4, 3); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, {left: -2.5, right: 2.5, top: 2.5, bottom: -2.5});
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; Object.assign(sun.shadow.camera, {left: -3.5, right: 3.5, top: 3.5, bottom: -3.5});
 scene.add(sun);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({color: 0xe4e2dd, roughness: 1}));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -137,7 +140,7 @@ document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
 window.TV = {
   async set(o) {
     if (o.type && (!tpl || tpl.meta.id !== o.type)) { $('type').value = o.type; await setType(o.type); }
-    Object.assign(it, o.w ? {w: o.w} : {}, o.d ? {d: o.d} : {}, o.h ? {h: o.h} : {}, o.tex ? {tex: o.tex} : {});
+    Object.assign(it, o.w ? {w: o.w} : {}, o.d ? {d: o.d} : {}, o.h ? {h: o.h} : {}, o.tex ? {tex: o.tex} : {}, {flip: !!o.flip});
     upd(); await rebuild();
     await new Promise(r => setTimeout(r, 300));
     renderer.render(scene, cam);

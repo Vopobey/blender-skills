@@ -1,0 +1,293 @@
+{
+ "id": "chair",
+ "name": "Кресло офисное",
+ "group": "Сидения",
+ "file": "chair.glb",
+ "size": {
+  "w": 0.6,
+  "d": 0.6,
+  "h": 1.05
+ },
+ "bbox": {
+  "min": [
+   -0.2972,
+   0.0,
+   -0.2802
+  ],
+  "max": [
+   0.2972,
+   1.0489,
+   0.306
+  ]
+ },
+ "fixed": true,
+ "min": null,
+ "max": null,
+ "steps": null,
+ "estimate": null,
+ "rules": {
+  "note": "кресло не растягивается; дальний план — chair_lo.glb"
+ },
+ "defaults": {
+  "fabric": {
+   "color": "#1d1d1f",
+   "normal": "gen_fabric"
+  }
+ },
+ "slots": [
+  "mat_fabric",
+  "mat_metal"
+ ],
+ "photo": "ref/chairs/Chairman_696.jpg (ткань TW-01, сетка)",
+ "anchors": [
+  {
+   "name": "fix_hub",
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_leg_0",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_caster_0",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "materials": [
+    "mat_metal",
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_leg_1",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 72,
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_caster_1",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 72,
+   "materials": [
+    "mat_metal",
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_leg_2",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 144,
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_caster_2",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 144,
+   "materials": [
+    "mat_metal",
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_leg_3",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 216,
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_caster_3",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 216,
+   "materials": [
+    "mat_metal",
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_leg_4",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 288,
+   "materials": [
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_caster_4",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "rotY": 288,
+   "materials": [
+    "mat_metal",
+    "plastic_black"
+   ]
+  },
+  {
+   "name": "fix_body",
+   "pos": {
+    "x": [
+     0,
+     0
+    ],
+    "y": [
+     0,
+     0
+    ],
+    "z": [
+     0,
+     0
+    ]
+   },
+   "materials": [
+    "plastic_black",
+    "mat_metal",
+    "mat_fabric",
+    "mesh_net"
+   ]
+  }
+ ],
+ "tris": 12258,
+ "kb": 43.5,
+ "lo": {
+  "file": "chair_lo.glb",
+  "tris": 1859,
+  "kb": 19.4
+ }
+}

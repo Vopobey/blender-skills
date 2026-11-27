@@ -287,10 +287,5 @@
   }
  ],
  "tris": 992,
- "kb": 12.2,
- "renders": [
-  "renders/exec_34.png",
-  "renders/exec_front.png",
-  "renders/exec_back34.png"
- ]
+ "kb": 12.2
 }

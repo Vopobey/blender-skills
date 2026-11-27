@@ -42,29 +42,36 @@ await page.goto(`http://localhost:${PORT}/test_variants.html`);
 await page.waitForFunction(() => window.TV && window.TV.ready, null, {timeout: 60000});
 
 const meta = id => JSON.parse(fs.readFileSync(path.join(ROOT, 'models', id + '.json'), 'utf8'));
+// какие типы проверять: аргумент --only id1,id2 или все из models/index.json
+const only = arg('--only', null);
+const ids = only ? only.split(',') : JSON.parse(fs.readFileSync(path.join(ROOT, 'models', 'index.json'), 'utf8')).models.map(m => m.id);
 const cases = [];
-for (const id of ['exec', 'combo']) {
+for (const id of ids) {
   const m = meta(id);
+  if (m.fixed) { cases.push({id, tag: 'def', ...m.size}); continue; }
   cases.push({id, tag: 'min', ...m.min});
   cases.push({id, tag: 'def', ...m.size});
   cases.push({id, tag: 'max', ...m.max});
+  if (m.rules && m.rules.flip) cases.push({id, tag: 'flip', ...m.size, flip: true});
 }
-cases.push({id: 'exec', tag: 'tex_sonoma_bely', ...meta('exec').size, tex: {top: 'dub_sonoma', body: 'dub_sonoma', front: 'bely'}});
-cases.push({id: 'combo', tag: 'tex_venge_beige', ...meta('combo').size, tex: {top: 'venge_magiya', body: 'venge_magiya', front: 'buk_tiara'}});
-cases.push({id: 'combo', tag: 'w1.2_2sec', w: 1.2, d: 0.42, h: 2.0});
-cases.push({id: 'chairx', tag: 'def', ...meta('chairx').size});
+if (ids.includes('exec')) cases.push({id: 'exec', tag: 'tex_sonoma_bely', ...meta('exec').size, tex: {top: 'dub_sonoma', body: 'dub_sonoma', front: 'bely'}});
+if (ids.includes('combo')) {
+  cases.push({id: 'combo', tag: 'tex_venge_beige', ...meta('combo').size, tex: {top: 'venge_magiya', body: 'venge_magiya', front: 'buk_tiara'}});
+  cases.push({id: 'combo', tag: 'w1.2_2sec', w: 1.2, d: 0.42, h: 2.0});
+}
 
 let fails = 0;
 console.log('тип     случай            задано Ш×Г×В         получено Ш×Г×В       узлов  итог');
 for (const c of cases) {
-  const r = await page.evaluate(o => window.TV.set(o), {type: c.id, w: c.w, d: c.d, h: c.h, tex: c.tex || {}});
+  const r = await page.evaluate(o => window.TV.set(o), {type: c.id, w: c.w, d: c.d, h: c.h, tex: c.tex || {}, flip: c.flip});
   await page.evaluate(() => window.TV.view(-0.6, 0.35));
   await page.waitForTimeout(200);
-  await page.screenshot({path: path.join(OUT, `${c.id}_${c.tag}.png`)});
+  await page.locator('canvas').screenshot({path: path.join(OUT, `${c.id}_${c.tag}.png`)});
   const [sx, sy, sz] = r.size;
   // ручки/подпятники выходят за габарит: проверяем ширину и высоту корпуса с допуском 3 см, глубину 4 см
   const m = meta(c.id);
-  const want = m.fixed ? [m.size.w, m.size.h, m.size.d] : [c.w, c.h, c.d];
+  const sq = m.rules && m.rules.square;
+  const want = m.fixed ? [m.size.w, m.size.h, m.size.d] : [c.w, c.h, sq ? c.w : c.d];
   const ok = Math.abs(sx - want[0]) < 0.03 && Math.abs(sy - want[1]) < 0.03 && Math.abs(sz - want[2]) < 0.04;
   if (!ok) fails++;
   console.log(`${c.id.padEnd(7)} ${c.tag.padEnd(17)} ${want.map(v => v.toFixed(3)).join('×').padEnd(20)} ${[sx, sy, sz].map(v => v.toFixed(3)).join('×').padEnd(20)} ${String(r.nodes).padStart(5)}  ${ok ? 'ok' : 'НЕ СОВПАДАЕТ'}`);

@@ -87,6 +87,24 @@ def ax(axis, r0, o0, r1, o1):
     return [A(r0, o0, axis), A(r1, o1, axis)]
 
 
+def knots(axis, pts, edge=0.012):
+    """Узлы кусочно-линейного растягивания по оси: pts = [(ref, off), ...] по
+    возрастанию. Узлы на краях детали автоматически дополняются узлами «край ± edge»
+    (фаски не тянутся). Возвращает [[исходная_координата, [off, k]], ...]."""
+    out = []
+    for i, (ref, off) in enumerate(pts):
+        a = A(ref, off, axis)
+        out.append([round(ev(a, axis), 5), a])
+        if edge and i == 0:
+            b = [a[0] + edge, a[1]]
+            out.append([round(ev(b, axis), 5), b])
+        if edge and i == len(pts) - 2:
+            nxt = A(*pts[-1], axis)
+            b = [nxt[0] - edge, nxt[1]]
+            out.append([round(ev(b, axis), 5), b])
+    return sorted(out, key=lambda k: k[0])
+
+
 def fixed_span(axis, ref, off, length):
     """Деталь фиксированной длины, привязанная одним краем (длина не меняется)."""
     a = A(ref, off, axis)
@@ -148,7 +166,7 @@ def _tex(nt, img, scale, x, y):
     return t
 
 
-def mat(name, color="#808080", tex=None, normal=None, rough=0.55, metal=0.0, alpha=1.0, nstrength=0.5):
+def mat(name, color="#808080", tex=None, normal=None, rough=0.55, metal=0.0, alpha=1.0, nstrength=0.5, emit=None):
     """Материал. tex/normal — id из catalog.json (только для превью-рендера)."""
     if name in _MATS:
         return _MATS[name]
@@ -171,6 +189,9 @@ def mat(name, color="#808080", tex=None, normal=None, rough=0.55, metal=0.0, alp
         nm.inputs["Strength"].default_value = nstrength
         nt.links.new(t.outputs["Color"], nm.inputs["Color"])
         nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+    if emit:
+        b.inputs["Emission Color"].default_value = _hex(emit)
+        b.inputs["Emission Strength"].default_value = 3.0
     if alpha < 1.0:
         b.inputs["Alpha"].default_value = alpha
         m.surface_render_method = "BLENDED"
@@ -179,7 +200,7 @@ def mat(name, color="#808080", tex=None, normal=None, rough=0.55, metal=0.0, alp
     return m
 
 
-def ldsp_set(body="oreh_dallas", top="oreh_dallas", front="antracit"):
+def ldsp_set(body="oreh_dallas", top="oreh_dallas", front="antracit", metal="#c8c8cc", metal_finish="chrome"):
     """Стандартный набор слотов корпусной мебели (превью = тексты по умолчанию)."""
     cat = catalog()
     return dict(
@@ -187,7 +208,8 @@ def ldsp_set(body="oreh_dallas", top="oreh_dallas", front="antracit"):
         top=mat("mat_top", cat[top]["edgeHex"], tex=top, rough=0.45),
         front=mat("mat_front", cat[front]["edgeHex"], tex=front, rough=0.5),
         edge=mat("mat_edge", cat[top]["edgeHex"], rough=0.45),   # кромка = средний цвет (оценка)
-        metal=mat("mat_metal", "#c8c8cc", rough=0.3, metal=1.0),
+        metal=(mat("mat_metal", metal, rough=0.3, metal=1.0) if metal_finish == "chrome"
+               else mat("mat_metal", metal, rough=0.5, metal=0.4)),      # порошковая окраска
         glass=mat("mat_glass", "#3a2a1e", rough=0.05, alpha=0.45),
         plastic=mat("plastic_black", "#1b1b1c", rough=0.55),
     )
@@ -261,6 +283,52 @@ def panel(name, fit, face_mat, edge_mat=None, bevel=0.002, segs=2, props=None):
     return o
 
 
+def obj_bbox(o):
+    """Габарит объекта в координатах планировщика."""
+    cs = [o.matrix_world @ v.co for v in o.data.vertices]
+    pts = [(c.x, c.z, -c.y) for c in cs]
+    return [min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)]
+
+
+def autofit(o, x=("min", "max"), y=("min", "max"), z=("min", "max"), props=None):
+    """Записать fit по фактическому габариту: для каждой оси — к каким краям
+    изделия (ref) привязаны нижняя и верхняя границы детали."""
+    lo, hi = obj_bbox(o)
+    fit = {}
+    for i, (a, refs) in enumerate((("x", x), ("y", y), ("z", z))):
+        r0, r1 = refs
+        a0, a1 = A(r0, 0, a), A(r1, 0, a)
+        fit[a] = [[round(lo[i] - ev(a0, a), 5), a0[1]], [round(hi[i] - ev(a1, a), 5), a1[1]]]
+    o["fit"] = json.dumps(fit)
+    return o
+
+
+def bar(name, fit, material, bevel=0.002, margin=None, props=None):
+    """Растягиваемый брусок/труба прямоугольного сечения (ножка, царга)."""
+    pr = dict(props or {})
+    if margin:
+        pr["m"] = margin
+    return panel(name, fit, material, None, bevel=bevel, props=pr)
+
+
+def cyl_fit(name, r, fit, material, segs=24, bevel=0.0, r2=None, props=None):
+    """Растягиваемый по высоте цилиндр (стойка); fit по x/z задаёт центр."""
+    y0, y1 = ev(fit["y"][0], "y"), ev(fit["y"][1], "y")
+    cx = (evp(fit["x"][0], "x", props) + evp(fit["x"][1], "x", props)) / 2
+    cz = (ev(fit["z"][0], "z") + ev(fit["z"][1], "z")) / 2
+    bm = bm_cyl(r, y1 - y0, (cx, (y0 + y1) / 2, cz), segs=segs, bevel=bevel, r2=r2)
+    rr = max(r, r2 or 0)
+    fit = dict(fit)
+    for a in "xz":   # центр-привязка -> габарит «центр ± радиус»
+        c0 = fit[a][0]
+        fit[a] = [[round(c0[0] - rr, 5), c0[1]], [round(c0[0] + rr, 5), c0[1]]]
+    pr = {"fit": fit}
+    pr.update(props or {})
+    o = _obj(name, bm, [material], pr)
+    smooth_by_angle(o, 50)
+    return o
+
+
 def fixed_mesh(name, verts_or_bm, mats, pos, props=None, smooth=40):
     """Фиксированная деталь fix_*: геометрия задаётся вокруг своей точки привязки
     (в координатах планировщика), объект ставится в pos (привязки)."""
@@ -277,7 +345,7 @@ def instance(src, name, pos, rot_y_deg=0.0, props=None):
     """Повтор фиксированной детали с ОБЩЕЙ геометрией (одна mesh в glTF)."""
     o = bpy.data.objects.new(name, src.data)
     link(o)
-    o.location = V(*[ev(pos[a], a) for a in "xyz"])
+    o.location = V(*[evp(pos[a], a, props) for a in "xyz"])
     o.rotation_euler = (0, 0, math.radians(rot_y_deg))
     o["pos"] = json.dumps(pos)
     if rot_y_deg:
@@ -319,6 +387,56 @@ def bm_merge(*bms):
         out.from_mesh(me)
         bpy.data.meshes.remove(me)
     return out
+
+
+def slab(name, outline, y0, y1, fit, face_mat, edge_mat=None, bevel=0.002, segs=2, props=None):
+    """Фигурная плита: контур outline [(x, z), ...] в координатах планировщика
+    (против часовой стрелки при взгляде сверху), толщина y0..y1. Скругляются
+    только верхняя и нижняя кромки. fit — привязки габарита (как у panel)."""
+    bm = bmesh.new()
+    vs = [bm.verts.new(V(x, y0, z)) for (x, z) in outline]
+    f = bm.faces.new(vs)
+    bmesh.ops.recalc_face_normals(bm, faces=[f])
+    if f.normal.z > 0:
+        f.normal_flip()
+    ext = bmesh.ops.extrude_face_region(bm, geom=[f])
+    top = [e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)]
+    bmesh.ops.translate(bm, vec=Vector((0, 0, y1 - y0)), verts=top)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if bevel > 0:
+        rims = [e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) < 1e-6]
+        bmesh.ops.bevel(bm, geom=rims, offset=min(bevel, (y1 - y0) * 0.45), segments=segs, profile=0.5,
+                        affect="EDGES", clamp_overlap=True)
+    mats = [face_mat] + ([edge_mat] if edge_mat else [])
+    if edge_mat:
+        for fc in bm.faces:
+            fc.material_index = 0 if abs(fc.normal.z) > 0.7 else 1
+    pr = {"fit": fit}
+    pr.update(props or {})
+    o = _obj(name, bm, mats, pr)
+    smooth_by_angle(o, 35)
+    return o
+
+
+def frame_sweep(name, path, profile, material, fit, closed=False, margin=None, props=None):
+    """Рама/труба по пути path [(x, y, z) в координатах планировщика]."""
+    o = sweep(name, [V(*p) for p in path], profile, material, closed=closed)
+    o["fit"] = json.dumps(fit)
+    if margin:
+        o["m"] = margin
+    for k, v in (props or {}).items():
+        o[k] = json.dumps(v) if isinstance(v, (dict, list)) else v
+    return o
+
+
+def rounded_outline(x0, z0, x1, z1, r, seg=6):
+    """Контур прямоугольника со скруглёнными углами (против часовой сверху)."""
+    pts = []
+    for cx, cz, a0 in ((x1 - r, z1 - r, 0), (x0 + r, z1 - r, 90), (x0 + r, z0 + r, 180), (x1 - r, z0 + r, 270)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
 
 
 # --------------------------------------------------------------------------- мягкие формы (кресла)
@@ -544,6 +662,56 @@ def export_glb(name):
     return out
 
 
+# --------------------------------------------------------------------------- секции
+def section_layout(rules, W=None):
+    """Те же правила, что sectionsFor() в glb_variants.js."""
+    W = SIZE["x"] if W is None else W
+    secs = rules["sections"]
+    n = next((s["n"] for s in secs if W <= s["maxW"]), secs[-1]["n"])
+    x0, x1 = ev(rules["slot"]["x0"], "x", W), ev(rules["slot"]["x1"], "x", W)
+    t = rules["slot"].get("partitionT", 0)
+    w = (x1 - x0 - (n - 1) * t) / n
+    cs = [x0 + w / 2 + i * (w + t) for i in range(n)]
+    walls = [c - w / 2 - t / 2 for c in cs[1:]]
+    var = next((v["variant"] for v in rules.get("doorsPerSection", []) if w <= v["maxSlotW"]), None)
+    return dict(n=n, cs=cs, w=w, walls=walls, variant=var)
+
+
+def use_first_slot(rules):
+    """Детали секции строятся в первой ячейке раскладки по умолчанию."""
+    L = section_layout(rules)
+    SLOT.update(c=L["cs"][0], w=L["w"])
+    return L
+
+
+def expand_sections(rules):
+    """Только для рендера: копии деталей секций и перегородок по раскладке."""
+    if not rules.get("sections") or not rules.get("slot"):
+        return
+    L = section_layout(rules)
+    for o in list(bpy.context.scene.objects):
+        if o.type != "MESH" or o.hide_render:
+            continue
+        if o.get("frame") == "slot":
+            for c in L["cs"][1:]:
+                k = o.copy()
+                k["helper"] = True
+                link(k)
+                k.location.x += c - L["cs"][0]
+        elif o.get("role") == "partition":
+            if not L["walls"]:
+                o.hide_render = True
+                continue
+            xs = [(o.matrix_world @ v.co).x for v in o.data.vertices]
+            bc = (min(xs) + max(xs)) / 2
+            o.location.x += L["walls"][0] - bc
+            for wx in L["walls"][1:]:
+                k = o.copy()
+                k["helper"] = True
+                link(k)
+                k.location.x += wx - L["walls"][0]
+
+
 # --------------------------------------------------------------------------- рендер
 def expand_repeats():
     """Только для рендера: размножить детали с repeat так же, как это сделает
@@ -599,7 +767,7 @@ def setup_studio():
         o.rotation_euler = (-Vector(loc)).to_track_quat("-Z", "Y").to_euler()
         o["helper"] = True
         link(o)
-    bpy.ops.mesh.primitive_plane_add(size=30)
+    bpy.ops.mesh.primitive_plane_add(size=200)
     f = bpy.context.active_object
     f.is_shadow_catcher = True
     f["helper"] = True

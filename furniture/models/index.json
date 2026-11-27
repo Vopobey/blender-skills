@@ -1,0 +1,188 @@
+{
+ "models": [
+  {
+   "id": "armchair",
+   "name": "Кресло мягкое",
+   "group": "Сидения",
+   "file": "armchair.glb",
+   "lo": "armchair_lo.glb",
+   "fixed": true
+  },
+  {
+   "id": "bench2",
+   "name": "Стол на 2 места",
+   "group": "Столы",
+   "file": "bench2.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "bench4",
+   "name": "Стол на 4 места",
+   "group": "Столы",
+   "file": "bench4.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "brief",
+   "name": "Брифинг-приставка",
+   "group": "Столы",
+   "file": "brief.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "chair",
+   "name": "Кресло офисное",
+   "group": "Сидения",
+   "file": "chair.glb",
+   "lo": "chair_lo.glb",
+   "fixed": true
+  },
+  {
+   "id": "chairx",
+   "name": "Кресло руководителя",
+   "group": "Сидения",
+   "file": "chairx.glb",
+   "lo": "chairx_lo.glb",
+   "fixed": true
+  },
+  {
+   "id": "coffee",
+   "name": "Стол журнальный",
+   "group": "Столы",
+   "file": "coffee.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "combo",
+   "name": "Шкаф комбинированный",
+   "group": "Хранение",
+   "file": "combo.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "conf",
+   "name": "Стол переговорный",
+   "group": "Столы",
+   "file": "conf.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "corner",
+   "name": "Стол угловой",
+   "group": "Столы",
+   "file": "corner.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "desk",
+   "name": "Стол письменный",
+   "group": "Столы",
+   "file": "desk.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "desk160",
+   "name": "Стол офисный 160",
+   "group": "Столы",
+   "file": "desk160.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "ergo",
+   "name": "Стол эргономичный",
+   "group": "Столы",
+   "file": "ergo.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "exec",
+   "name": "Стол руководителя",
+   "group": "Столы",
+   "file": "exec.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "fold",
+   "name": "Стол складной",
+   "group": "Столы",
+   "file": "fold.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "gdesk",
+   "name": "Стол игровой",
+   "group": "Столы",
+   "file": "gdesk.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "reception",
+   "name": "Стойка ресепшн",
+   "group": "Столы",
+   "file": "reception.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "round",
+   "name": "Стол круглый",
+   "group": "Столы",
+   "file": "round.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "sofa2",
+   "name": "Диван 2-местный",
+   "group": "Сидения",
+   "file": "sofa2.glb",
+   "lo": "sofa2_lo.glb",
+   "fixed": false
+  },
+  {
+   "id": "sofa3",
+   "name": "Диван 3-местный",
+   "group": "Сидения",
+   "file": "sofa3.glb",
+   "lo": "sofa3_lo.glb",
+   "fixed": false
+  },
+  {
+   "id": "sofa4",
+   "name": "Диван 4-местный",
+   "group": "Сидения",
+   "file": "sofa4.glb",
+   "lo": "sofa4_lo.glb",
+   "fixed": false
+  },
+  {
+   "id": "tshelf",
+   "name": "Стол со стеллажом",
+   "group": "Столы",
+   "file": "tshelf.glb",
+   "lo": null,
+   "fixed": false
+  },
+  {
+   "id": "visitor",
+   "name": "Стул посетителя",
+   "group": "Сидения",
+   "file": "visitor.glb",
+   "lo": "visitor_lo.glb",
+   "fixed": true
+  }
+ ]
+}
