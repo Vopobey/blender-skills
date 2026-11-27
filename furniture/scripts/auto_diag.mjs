@@ -12,7 +12,7 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const FILE = arg('--file', 'index.html'), OUT = path.join(ROOT, arg('--out', 'renders/auto/before'));
-const THREE_DIR = arg('--three', null), PORT = +arg('--port', 8783), ONLY = arg('--only', null);
+const THREE_DIR = arg('--three', null), PORT = +arg('--port', 8783), ONLY = arg('--only', null), SCN = arg('--scen', null);
 const OPTS = JSON.parse(arg('--opts', '{}')), SHOTS = !process.argv.includes('--no-shots');
 fs.mkdirSync(OUT, {recursive: true});
 const MIME = {'.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary',
@@ -48,6 +48,11 @@ const ROOMS = [
   {id: 'R8', name: '7×5: дверь и три окна', pts: rect(7, 5), h: 2.8, open: [['window', 0, -2.3, 1.4], ['window', 0, 0, 1.4], ['window', 0, 2.3, 1.4], ['door', 3, 1.2, 0.9]]},
 ];
 ROOMS[5].pts = arcRoom();
+// R9: 8×6, правая стена — дуга R≈4000 мм наружу (16 сегментов по ~0,42 м), окна по дуге, дверь слева
+function arcRoom9() { const C = [4 - Math.sqrt(16 - 9), 0], R = 4, a0 = Math.asin(3 / 4), pts = [[-4, -3]];
+  for (let k = 0; k <= 16; k++) { const a = -a0 + 2 * a0 * k / 16; pts.push([C[0] + R * Math.cos(a), C[1] + R * Math.sin(a)]); }
+  pts.push([-4, 3]); return pts; }
+ROOMS.push({id: 'R9', name: 'Дуга R≈4000 мм (8×6 + дуга)', pts: arcRoom9(), h: 2.8, open: [['window', 4, 0, .35], ['window', 8, 0, .35], ['window', 12, 0, .35], ['door', 18, 1.0, 0.9]]});
 // ---------------------------------------------------------------- сценарии
 const os = n => [['desk', n], ['chair', n], ['dscreen', Math.ceil(n / 2)], ['screen', 2], ['wardrobe', Math.ceil(n / 6) + 1]];
 const SCEN = {
@@ -57,10 +62,11 @@ const SCEN = {
   os20: {name: 'Open space 20', items: os(20)},
   meet: {name: 'Переговорная 2,4 м × 8', items: [['conf', 1], ['chair', 8]]},
   lounge: {name: 'Зона отдыха', items: [['rug', 1], ['sofa3', 1], ['armchair', 2], ['coffee', 1]]},
+  arc: {name: 'Хранение и столы у дуги', items: [['credenza', 3], ['serv', 2], ['wardrobe', 2], ['desk', 4], ['chair', 4]]},
 };
 const PLAN = {R1: ['exec', 'meet', 'lounge'], R2: ['exec', 'os6', 'meet', 'lounge'], R3: ['exec', 'os6', 'os12', 'meet', 'lounge'],
   R4: ['os12', 'os20', 'meet', 'lounge'], R5: ['exec', 'os6', 'os12', 'lounge'], R6: ['exec', 'os6', 'os12', 'meet', 'lounge'],
-  R7: ['os6', 'os12', 'os20', 'meet'], R8: ['exec', 'os6', 'os12', 'meet', 'lounge']};
+  R7: ['os6', 'os12', 'os20', 'meet'], R8: ['exec', 'os6', 'os12', 'meet', 'lounge'], R9: ['exec', 'os6', 'os12', 'lounge']};
 
 const browser = await chromium.launch({args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
 // --cpu N — замедлить процессор в N раз (оценка телефона), --phone — экран 390×844
@@ -116,7 +122,9 @@ const METRICS = () => {
   const angOff = (r, a) => { let d = ((r + a) % (PI / 2) + PI / 2) % (PI / 2); return Math.min(d, PI / 2 - d); };
   // параллельно ближайшей стене или главной (самой длинной) стене комнаты — у дуги мебель ставят ровно по прямым стенам
   const mainW = W.reduce((a, b) => b.L > a.L ? b : a), mainA = Math.atan2(mainW.dir[1], mainW.dir[0]);
-  D.notParallel = items.filter(i => bid(i) !== 'round' && angOff(i.rot, wallAng(i.x, i.z)) > 0.03 && angOff(i.rot, mainA) > 0.03).length;
+  // у дуги (короткие сегменты < 1 м) — по касательной: допуск 0,06 рад (половина угла между сегментами)
+  const nearW = (x, z) => { let best = null, bd = 1e9; for (const w of W) { const d = segD([x, z], w.a, w.b); if (d < bd) { bd = d; best = w; } } return best; };
+  D.notParallel = items.filter(i => { if (bid(i) === 'round') return false; const w = nearW(i.x, i.z); const tol = w.L < 1 ? .06 : .03; return angOff(i.rot, Math.atan2(w.dir[1], w.dir[0])) > tol && angOff(i.rot, mainA) > 0.03; }).length;
   // 4. кресло без стола (дальше 0,35 м от края любого стола)
   const tables = items.filter(i => cat(i) === 'Столы' && i.h > .6);
   const chairs = items.filter(i => ['chair', 'chairx'].includes(bid(i)));
@@ -133,9 +141,18 @@ const METRICS = () => {
   const face = c => [-Math.sin(c.rot), -Math.cos(c.rot)]; // направление взгляда сидящего: к столу
   const lookAt = c => { let best = null, bd = 1e9; for (const t of tables) { const d = Math.hypot(t.x - c.x, t.z - c.z); if (d < bd) { bd = d; best = t; } } if (!best) return null; const L = Math.hypot(best.x - c.x, best.z - c.z) || 1; return [(best.x - c.x) / L, (best.z - c.z) / L]; };
   const deskOf = c => { let best = null, bd = 1e9; for (const t of tables) { const d = Math.hypot(t.x - c.x, t.z - c.z); if (d < bd) { bd = d; best = t; } } return best; };
-  let lightBad = 0; for (const c of chairs.filter(c => bid(c) === 'chair')) { const f = lookAt(c); if (!f || !winPos.length) continue; const t = deskOf(c); if (t && ['conf', 'round'].includes(bid(t))) continue; // переговорная — не рабочее место
-    const w = winPos.reduce((a, b) => Math.hypot(b[0] - c.x, b[1] - c.z) < Math.hypot(a[0] - c.x, a[1] - c.z) ? b : a); const L = Math.hypot(w[0] - c.x, w[1] - c.z);
-    if (L > 6) continue; const cs = (f[0] * (w[0] - c.x) + f[1] * (w[1] - c.z)) / L; if (Math.abs(cs) > Math.cos(35 * PI / 180)) lightBad++; }
+  // свет считается от «главной» стены с окнами (где окна в сумме шире); окна на коротких сегментах дуги — одна стена
+  const wg = new Map(); P.openings.filter(o => o.type !== 'door').forEach(o => { const w = W[o.wall]; if (!w) return; const key = w.L < 1 ? 'arc' : 'w' + o.wall; const cx = w.m[0] + w.dir[0] * o.x, cz = w.m[1] + w.dir[1] * o.x;
+    const g = wg.get(key) || {sum: 0, pos: [], n: w.n}; g.sum += o.w; g.pos.push([cx, cz]); wg.set(key, g); });
+  const mainG = [...wg.entries()].sort((a, b) => b[1].sum - a[1].sum)[0];
+  // центр дуги: окружность через первую, среднюю и последнюю вершины цепочки коротких стен
+  const sh = W.map((w, i) => w.L < 1 ? i : -1).filter(i => i >= 0); let arcC = [0, 0];
+  if (sh.length >= 4) { const A = W[sh[0]].a, M = W[sh[Math.floor(sh.length / 2)]].a, Bv = W[sh[sh.length - 1]].b; const [ax, az] = A, [bx, bz] = M, [cx, cz] = Bv; const dd = 2 * (ax * (bz - cz) + bx * (cz - az) + cx * (az - bz));
+    if (Math.abs(dd) > 1e-9) arcC = [((ax * ax + az * az) * (bz - cz) + (bx * bx + bz * bz) * (cz - az) + (cx * cx + cz * cz) * (az - bz)) / dd, ((ax * ax + az * az) * (cx - bx) + (bx * bx + bz * bz) * (ax - cx) + (cx * cx + cz * cz) * (bx - ax)) / dd]; }
+  let lightBad = 0; for (const c of chairs.filter(c => bid(c) === 'chair')) { const f = lookAt(c); if (!f || !mainG) continue; const t = deskOf(c); if (t && ['conf', 'round'].includes(bid(t))) continue; // переговорная — не рабочее место
+    const all = winPos; const wn = all.reduce((a, b) => Math.hypot(b[0] - c.x, b[1] - c.z) < Math.hypot(a[0] - c.x, a[1] - c.z) ? b : a); if (Math.hypot(wn[0] - c.x, wn[1] - c.z) > 6) continue;
+    let dir; if (mainG[0] === 'arc') { const L = Math.hypot(arcC[0] - c.x, arcC[1] - c.z) || 1; dir = [(arcC[0] - c.x) / L, (arcC[1] - c.z) / L]; /* у дуги — к её центру */ } else dir = [-mainG[1].n[0], -mainG[1].n[1]];
+    if (Math.abs(f[0] * dir[0] + f[1] * dir[1]) > Math.cos(35 * PI / 180)) lightBad++; }
   D.lightNotSide = lightBad;
   // 8. руководитель спиной к двери
   let execBack = 0; for (const c of chairs.filter(c => bid(c) === 'chairx')) { const f = lookAt(c); if (!f || !doorPos.length) continue; const d = doorPos[0], L = Math.hypot(d[0] - c.x, d[1] - c.z); if ((f[0] * (d[0] - c.x) + f[1] * (d[1] - c.z)) / L < -0.3) execBack++; }
@@ -160,7 +177,7 @@ const rows = [];
 const shot = async name => { if (!SHOTS) return; await page.waitForTimeout(500); await page.locator('#cv').screenshot({path: path.join(OUT, name + '.png')}); };
 for (const R of ROOMS) {
   if (ONLY && !ONLY.split(',').includes(R.id)) continue;
-  for (const sk of PLAN[R.id]) {
+  for (const sk of (SCN ? SCN.split(',') : PLAN[R.id])) {
     const S = SCEN[sk];
     const res = await page.evaluate(async ({R, S, OPTS}) => {
       const pl = window.__planner; pl.preset('blank'); const P = pl.state;
@@ -186,7 +203,7 @@ for (const R of ROOMS) {
     await shot(tag + '_3d');
     await page.evaluate(() => { window.__planner.setMode('plan'); document.querySelector('#tFit').click(); });
     await shot(tag + '_plan');
-    rows.push({room: R.id, roomName: R.name, scen: sk, scenName: S.name, items: res.n, placed: res.r.placed, total: res.r.total, fail: res.r.fail, tight: res.r.tight, split: res.r.split, ms: res.ms, prof: res.r.prof, ap: res.r.ap, tried: res.r.tried, variant: res.r.variant, variants: res.r.variants, issues: res.r.issues, ...m});
+    rows.push({room: R.id, roomName: R.name, scen: sk, scenName: S.name, items: res.n, placed: res.r.placed, total: res.r.total, fail: res.r.fail, tight: res.r.tight, split: res.r.split, ms: res.ms, prof: res.r.prof, ap: res.r.ap, tried: res.r.tried, variant: res.r.variant, variants: res.r.variants, top: res.r.top, issues: res.r.issues, ...m});
     process.stdout.write('.');
   }
 }
