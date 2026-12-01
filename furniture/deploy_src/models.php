@@ -8,6 +8,7 @@
  * Результат проверки запоминается на 2 часа в подписанной cookie (не нужно проверять каждый файл).
  *
  * Вызов из планировщика: models.php?f=exec.glb   (клиентская ссылка: models.php?t=ТОКЕН&f=exec.glb)
+ * Также отдаёт картинки моделей поставщика: текстуры t_*.jpg и миниатюры *_t.jpg (загружает wrl_api.php).
  */
 
 // ---------------------------------------------------------------- настройки
@@ -29,7 +30,7 @@ foreach ($CANDIDATES as $c) { if (is_dir($c) && is_file($c . '/index.json')) { $
 if (!$dir) fail(500, 'Папка с моделями не найдена (см. УСТАНОВКА.txt, шаг 3)');
 
 $f = $_GET['f'] ?? '';
-if (!preg_match('/^[a-z0-9_]{1,40}\.(glb|json)$/', $f)) fail(400, 'Неверное имя файла');
+if (!preg_match('/^[a-z0-9_]{1,40}\.(glb|json)$/', $f) && !preg_match('/^[a-z0-9_]{1,60}\.jpg$/', $f)) fail(400, 'Неверное имя файла');
 $path = $dir . '/' . $f;
 if (!is_file($path)) fail(404, 'Нет такой модели');
 $token = isset($_GET['t']) ? (string)$_GET['t'] : '';
@@ -61,7 +62,8 @@ function set_pass($kind, $val, $secret) {
 function api_call($query, $post) {
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     $url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/' . API_FILE . $query;
-    $headers = ['Content-Type: application/json', 'X-Requested-With: models.php'];
+    // Origin нужен: planner_api.php выполняет действия менеджера только для запросов «с этого же сайта» (pl_same_site)
+    $headers = ['Content-Type: application/json', 'X-Requested-With: models.php', 'Origin: ' . ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST']];
     if (!empty($_SERVER['HTTP_COOKIE'])) $headers[] = 'Cookie: ' . $_SERVER['HTTP_COOKIE'];
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -95,7 +97,8 @@ if (!$ok) fail(403, 'Доступ только для менеджеров (во
 
 // ---------------------------------------------------------------- выдача
 $etag = '"' . md5_file($path) . '"';
-header('Content-Type: ' . (substr($f, -4) === '.glb' ? 'model/gltf-binary' : 'application/json; charset=utf-8'));
+$ext = substr($f, strrpos($f, '.') + 1);
+header('Content-Type: ' . ($ext === 'glb' ? 'model/gltf-binary' : ($ext === 'jpg' ? 'image/jpeg' : 'application/json; charset=utf-8')));
 header('Cache-Control: private, max-age=86400');
 header('X-Content-Type-Options: nosniff');
 header('ETag: ' . $etag);

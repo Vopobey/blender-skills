@@ -223,11 +223,21 @@
     return out;
   }
 
+  /* UV «по метрам», как у наших моделей (1 единица = 1 м; волокно вдоль длинной стороны столешницы, на боковинах и фасадах вертикально) */
+  function boxUV(m, wide) {
+    const P = m.pos, N = m.nor, uv = new Array(P.length / 3 * 2);
+    for (let i = 0; i < P.length / 3; i++) { const nx = Math.abs(N[i * 3]), ny = Math.abs(N[i * 3 + 1]), nz = Math.abs(N[i * 3 + 2]), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+      let u, v; if (ny >= nx && ny >= nz) { if (wide) { u = z; v = x; } else { u = x; v = z; } } else if (nx >= nz) { u = z; v = y; } else { u = x; v = y; }
+      uv[i * 2] = u; uv[i * 2 + 1] = v; }
+    return uv;
+  }
+
   /* ---------- 6. подсказки названия и типа (только по данным, без выдумок) ---------- */
   function suggest(meta, roles, fileBase) {
     const n = (r) => roles.filter((x) => x === r).length; const H = meta.size.h;
     let type = '', why = '';
-    if (n('front') >= 2) { type = 'Тумба'; why = 'фасадов ящиков: ' + n('front'); }
+    if (n('front') >= 2 && H > 1.2) { type = 'Шкаф'; why = 'фасадов: ' + n('front') + ', высота ' + Math.round(H * 1000) + ' мм'; }
+    else if (n('front') >= 2) { type = 'Тумба'; why = 'фасадов ящиков: ' + n('front'); }
     else if (n('top') >= 1 && n('side') >= 2 && H > 0.68 && H < 0.8) { type = 'Стол'; why = 'столешница на двух боковинах, высота ' + Math.round(H * 1000) + ' мм'; }
     else if (n('fabric') >= 1 && H > 0.85 && n('top') === 0) { type = ''; why = 'похоже на кресло (обивка, высота ' + Math.round(H * 1000) + ' мм), но в файле это не подтверждено'; }
     const legs = n('frame') ? ' на металлокаркасе' : '';
@@ -240,7 +250,7 @@
     const r = WRL.parse(text, opt.limits);
     let meshes = [].concat(...r.shapes.map(shapeToMesh).filter((m) => m.idx.length).map(splitParts));
     if (!meshes.length) throw new Error('в файле нет объёмной геометрии (только линии или пусто)');
-    let trisBefore = 0, vertsBefore = 0; for (const s of r.shapes) { const ci = s.geom.coordIndex || []; trisBefore += ci.filter((x) => x === -1).length; vertsBefore += (s.geom.coord && s.geom.coord.f.point || []).length / 3; }
+    let trisBefore = 0, vertsBefore = 0; for (const s of r.shapes) { const ci = s.geom.coordIndex || []; let run = 0; for (const x of ci) { if (x < 0) { if (run > 2) trisBefore += run - 2; run = 0; } else run++; } if (run > 2) trisBefore += run - 2; vertsBefore += (s.geom.coord && s.geom.coord.f.point || []).length / 3; }
     // единицы: метры или миллиметры
     for (const m of meshes) m.bb = bbox(m.pos);
     let B = bbox([].concat(...meshes.map((m) => [m.bb[0], m.bb[1], m.bb[2], m.bb[3], m.bb[4], m.bb[5]])));
@@ -296,6 +306,7 @@
         const share = 0.5 * (mm.idx.length / 3) / totalTris + 0.5 * area(mm) / totalArea; const target = Math.max(200, Math.min(mm.idx.length / 3, Math.floor(maxTris * share)));
         if (totalTris > maxTris) mm = simplify(mm, target);
         const wn = withNormals(mm, 40); trisAfter += wn.idx.length / 3;
+        if (!wn.uv && SLOT[role] && SLOT[role] !== 'mat_metal') wn.uv = boxUV(wn, size.w >= size.d);   // чтобы на деталь ложился декор ЛДСП
         const name = key + (byMat.size > 1 ? '_' + (++n) : '');
         parts.push(Object.assign(wn, { name, role, label: LABEL[role] + (key.endsWith('_L') ? ' левая' : key.endsWith('_R') ? ' правая' : ''), material: mi }));
       }
@@ -321,11 +332,11 @@
   async function gunzipLimited(u8, maxOut) {
     if (!(u8[0] === 0x1f && u8[1] === 0x8b)) return u8;
     if (typeof DecompressionStream === 'undefined') {
-      if (typeof require !== 'undefined') { const z = require('zlib'); return new Uint8Array(z.gunzipSync(Buffer.from(u8), { maxOutputLength: maxOut })); }
+      if (typeof require !== 'undefined') { const z = require('zlib'); try { return new Uint8Array(z.gunzipSync(Buffer.from(u8), { maxOutputLength: maxOut })); } catch (e) { throw new Error(/maxOutputLength|buffer/i.test(e.message) ? 'после распаковки файл больше ' + Math.round(maxOut / 1048576) + ' МБ: похоже на ошибку или «бомбу»' : 'сжатый файл .gz повреждён или обрезан'); } }
       throw new Error('браузер не умеет распаковывать gzip: обновите браузер');
     }
     const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')); const rd = ds.getReader(); const chunks = []; let tot = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; tot += value.byteLength; if (tot > maxOut) { try { rd.cancel(); } catch (_) {} throw new Error('после распаковки файл больше ' + Math.round(maxOut / 1048576) + ' МБ: похоже на ошибку или «бомбу»'); } chunks.push(value); }
+    for (;;) { let x; try { x = await rd.read(); } catch (_) { throw new Error('сжатый файл .gz повреждён или обрезан'); } const { done, value } = x; if (done) break; tot += value.byteLength; if (tot > maxOut) { try { rd.cancel(); } catch (_) {} throw new Error('после распаковки файл больше ' + Math.round(maxOut / 1048576) + ' МБ: похоже на ошибку или «бомбу»'); } chunks.push(value); }
     const out = new Uint8Array(tot); let o = 0; for (const c of chunks) { out.set(c, o); o += c.byteLength; } return out;
   }
   function decodeText(u8) { return new TextDecoder('utf-8').decode(u8); }

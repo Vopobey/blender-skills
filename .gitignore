@@ -37,3 +37,10 @@ tmp/
 temp/
 /furniture_brief/
 manager_panel/
+
+# Модели и текстуры поставщика — никогда в репозиторий (тестовые архивы генерируются make_test_archives.py)
+models_test/
+*.wrl
+*.WRL
+*.wrl.gz
+*.WRL.gz
