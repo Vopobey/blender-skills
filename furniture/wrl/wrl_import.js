@@ -208,7 +208,7 @@
       const big = nv > 65535, ix = big ? new Uint32Array(pt.idx) : new Uint16Array(pt.idx);
       const ia = acc.push({ bufferView: push(ix, 34963), componentType: big ? 5125 : 5123, count: ix.length, type: 'SCALAR' }) - 1;
       meshes.push({ name: pt.name, primitives: [{ attributes: attrs, indices: ia, material: pt.material }] });
-      nodes.push({ name: pt.name, mesh: i, extras: { role: pt.role, label: pt.label } });
+      nodes.push({ name: pt.name, mesh: i, extras: Object.assign({ role: pt.role, label: pt.label }, pt.rule || {}) });
     });
     const json = { asset: { version: '2.0', generator: 'felix39 wrl_import' }, scene: 0, scenes: [{ name: 'model', nodes: nodes.map((_, i) => i) }], nodes, meshes, materials,
       accessors: acc, bufferViews: views, buffers: [{ byteLength: off }], extras };
@@ -221,6 +221,40 @@
     let o = 20 + jsonChunk.length; dv.setUint32(o, binLen, true); dv.setUint32(o + 4, 0x004E4942, true); o += 8;
     for (const b of bin) { out.set(b, o); o += b.byteLength; }
     return out;
+  }
+
+  /* ---------- растягивание по деталям (как у наших моделей: правила fit/knots, их выполняет планировщик) ----------
+   По каждой оси деталь делится на отдельные куски (кластеры). Для каждого куска правило:
+   - касается обоих краёв изделия (столешница, задняя стенка, корпус) — тянется, отступы от краёв сохраняются;
+   - касается одного края и мелкий, до 15% размера (боковина, опора) — едет вместе с этим краем, свой размер не меняет;
+   - касается одного края и крупный (царга от верха вниз) — край на месте, другой конец пропорционально;
+   - не касается краёв и крупный (фасады ящиков по высоте) — пропорционально;
+   - не касается краёв и мелкий (ручки, заглушки) — свой размер, середина сдвигается пропорционально.
+   Выражение [a, k]: координата = a + k × размер изделия по оси. Модель стоит по центру по X и Z, низ на полу (Y = 0). */
+  function stretchRule(pt, size) {
+    const P = pt.pos, I = pt.idx, nv = P.length / 3, par = new Int32Array(nv); for (let i = 0; i < nv; i++) par[i] = i;
+    const f = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }, u = (a, b) => { a = f(a); b = f(b); if (a !== b) par[a] = b; };
+    const w = new Map(); for (let i = 0; i < nv; i++) { const k = Math.round(P[i * 3] * 1e4) + ',' + Math.round(P[i * 3 + 1] * 1e4) + ',' + Math.round(P[i * 3 + 2] * 1e4); const o = w.get(k); if (o === undefined) w.set(k, i); else u(i, o); }
+    for (let t = 0; t < I.length; t += 3) { u(I[t], I[t + 1]); u(I[t + 1], I[t + 2]); }
+    const comp = new Map(); for (let i = 0; i < nv; i++) { const r = f(i); let b = comp.get(r); if (!b) comp.set(r, b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]); for (let a = 0; a < 3; a++) { const v = P[i * 3 + a]; if (v < b[a]) b[a] = v; if (v > b[a + 3]) b[a + 3] = v; } }
+    const L = { x: size.w, y: size.h, z: size.d }, E0 = { x: -size.w / 2, y: 0, z: -size.d / 2 }, E1 = { x: size.w / 2, y: size.h, z: size.d / 2 }, K0 = { x: -0.5, y: 0, z: -0.5 }, K1 = { x: 0.5, y: 1, z: 0.5 };
+    const r4 = (v) => Math.round(v * 1e5) / 1e5, knots = {}, fit = {};
+    ['x', 'y', 'z'].forEach((ax, ai) => {
+      const iv = [...comp.values()].map((b) => [b[ai], b[ai + 3]]).sort((a, b) => a[0] - b[0]), cl = [];
+      for (const v of iv) { const c = cl[cl.length - 1]; if (c && v[0] <= c[1] + 1e-4) c[1] = Math.max(c[1], v[1]); else cl.push([v[0], v[1]]); }
+      const l = L[ax], tol = Math.max(0.04, 0.06 * l), K = [];
+      for (const [a, b] of cl) {
+        const lo = a - E0[ax] < tol, hi = E1[ax] - b < tol, big = (b - a) > 0.15 * l; let ea, eb;
+        if (lo && hi) { ea = [a - E0[ax], K0[ax]]; eb = [b - E1[ax], K1[ax]]; }
+        else if (lo) { ea = [a - E0[ax], K0[ax]]; eb = big ? [0, b / l] : [b - E0[ax], K0[ax]]; }
+        else if (hi) { eb = [b - E1[ax], K1[ax]]; ea = big ? [0, a / l] : [a - E1[ax], K1[ax]]; }
+        else if (big) { ea = [0, a / l]; eb = [0, b / l]; }
+        else { const c = (a + b) / 2; ea = [a - c, c / l]; eb = [b - c, c / l]; }
+        K.push([r4(a), [r4(ea[0]), r4(ea[1])]]); if (b - a > 1e-5) K.push([r4(b), [r4(eb[0]), r4(eb[1])]]);
+      }
+      knots[ax] = K; fit[ax] = [K[0][1], K[K.length - 1][1]];
+    });
+    return { fit, knots };
   }
 
   /* UV «по метрам», как у наших моделей (1 единица = 1 м; волокно вдоль длинной стороны столешницы, на боковинах и фасадах вертикально) */
@@ -311,6 +345,7 @@
         parts.push(Object.assign(wn, { name, role, label: LABEL[role] + (key.endsWith('_L') ? ' левая' : key.endsWith('_R') ? ' правая' : ''), material: mi }));
       }
     }
+    for (const pt of parts) pt.rule = stretchRule(pt, size);
     const fileBase = fileName.replace(/\.gz$/i, '').replace(/\.wrl$/i, '');
     const sug = suggest({ size }, roles, fileBase);
     const meta = {
@@ -321,7 +356,7 @@
       tris: trisAfter, simplified: totalTris > maxTris,
       cad: { lines_dropped: r.info.lineSets, connection_points: r.info.connection.points, connection_places: r.info.connection.places, up: r.info.connection.upVec,
         scripts_skipped: r.info.scripts, routes_skipped: r.info.routes, animations: r.info.interpolators, sensors: r.info.sensors, inlines_skipped: r.info.inlines },
-      suggest: sug,
+      suggest: sug, grain: 'along', stretch: 'parts',
     };
     const glb = writeGLB(parts, materials, { source: 'wrl', file: fileBase, size, textures: meta.textures.map((t) => t.file) });
     meta.glb_bytes = glb.byteLength;

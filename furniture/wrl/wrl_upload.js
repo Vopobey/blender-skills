@@ -77,7 +77,7 @@
 <label class="drop" tabindex="0"><b>Перетащите сюда архив .zip, файлы .wrl / .wrl.gz или картинки текстур</b><span class="s">или нажмите, чтобы выбрать. Папки в архиве станут коллекциями. Всё разбирается здесь, в браузере: скрипты из файлов не выполняются.</span><input type="file" multiple accept=".zip,.ZIP,.wrl,.WRL,.gz,.GZ,.jpg,.JPG,.jpeg,.png,.PNG,.bmp,.BMP" hidden></label>
 <div class="lim">Лимиты хостинга: загрузка файла ${esc(L.upload_max_filesize || '?')}, запрос ${esc(L.post_max_size || '?')}, время работы PHP ${esc(L.max_execution_time || '?')} с. Модели уходят на сервер по одной, кусками по ${kb(opt.hello && opt.hello.chunk || 1048576)}, поэтому лимит хостинга на размер архива не влияет.
 Свои пределы: архив до ${ZIP.maxFiles} файлов и ${kb(ZIP.maxTotal)} после распаковки, вложенность папок до ${ZIP.maxDepth}, модель до ${kb(MAX_FILE)} (текст до ${kb(MAX_RAW)}), за раз до ${MAX_MODELS} моделей. Только .zip: .rar и .7z перепакуйте в zip.</div>
-<div id="wrlu-arc"></div><div id="wrlu-plan"></div><div id="wrlu-tex"></div><div id="wrlu-q"></div>
+<details id="wrlu-log"><summary>Журнал загрузок</summary><div class="s">загружается…</div></details><div id="wrlu-arc"></div><div id="wrlu-plan"></div><div id="wrlu-tex"></div><div id="wrlu-q"></div>
 <div class="acts"><button class="btn pri" type="button" id="wrlu-go" disabled>Принять отмеченные</button><span class="s" id="wrlu-sum"></span></div><div class="prog" id="wrlu-prog"></div></div></div>`;
     document.body.appendChild(root);
     const inp = root.querySelector('input[type=file]'), drop = root.querySelector('.drop');
@@ -88,6 +88,7 @@
     drop.ondragleave = () => drop.classList.remove('on');
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('on'); add([...e.dataTransfer.files]); };
     root.querySelector('#wrlu-go').onclick = uploadAll;
+    root.querySelector('#wrlu-log').ontoggle = (ev) => { if (ev.target.open) journal(); };
     drop.focus();
     await refresh();
   }
@@ -95,6 +96,14 @@
   async function refresh() {
     try { const r = await fetch(OPT.api + '?action=list', { credentials: 'same-origin' }); const j = await r.json(); if (j && j.ok) SRV = { items: j.items || [], tex: j.tex || { textures: {}, bind: {} } }; } catch (_) { }
     plan(); draw();
+  }
+  const ACT = { add: 'добавлена модель', update: 'обновлена модель', tex: 'загружена текстура', bind: 'привязана текстура', unbind: 'снята привязка' };
+  async function journal() {
+    const box = root && root.querySelector('#wrlu-log'); if (!box) return;
+    let j = null; try { j = await (await fetch(OPT.api + '?action=log', { credentials: 'same-origin' })).json(); } catch (_) { }
+    const rows = j && j.ok ? j.rows : null; const d = (t) => new Date(t * 1000).toLocaleString('ru', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    box.innerHTML = '<summary>Журнал загрузок' + (rows ? ' (последние ' + rows.length + ')' : '') + '</summary>' + (!rows ? '<div class="er">Журнал не открылся</div>' : !rows.length ? '<div class="s">Пока пусто</div>' :
+      `<table><thead><tr><th>Когда</th><th>Кто</th><th>Что</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="s">${esc(d(r.ts))}</td><td>${esc(r.by || '')}</td><td>${esc(ACT[r.act] || r.act)}: <b>${esc(r.src || r.name || r.id || '')}</b>${r.tex || r.file ? ' → ' + esc(r.tex || r.file) : ''}${r.kb ? ' <span class="s">' + r.kb + ' КБ</span>' : ''}</td></tr>`).join('')}</tbody></table>`);
   }
   const prog = (t) => { const p = root && root.querySelector('#wrlu-prog'); if (p) p.textContent = t || ''; };
 
@@ -145,7 +154,7 @@
       // всё сразу, без пауз: окно может перерисоваться в любой момент
       e.glb = r.glb; e.rawSize = u.byteLength; e.fileSize = e.size; e.srcSha = srcSha; e.src = src;
       if (e.quarter === undefined) e.quarter = r.meta.front.quarter;
-      e.form = e.form || { name: r.meta.suggest.name || '', type: r.meta.suggest.type || '', col: e.col || '', art: '', file: base };
+      e.form = e.form || { name: r.meta.suggest.name || '', type: r.meta.suggest.type || '', col: e.col || '', art: '', file: base, grain: 'along' };
       e.meta = r.meta;
       e.st = 'ready'; e.msg = 'готово к приёму'; e.thumb = null;
     } catch (err) { e.st = 'er'; e.msg = 'ошибка: ' + (err && err.message || err); e.pick = false; }
@@ -164,7 +173,7 @@
       let id = cleanId(e.form.file); if (cnt[id] > 1 && e.form.col) id = cleanId(e.form.col + '_' + e.form.file);   // одинаковые имена в разных папках
       e.id = id; const was = srv.get(id);
       if (!was) e.plan = 'add';
-      else if (was.src_sha1 === e.srcSha && (was.col || '') === e.form.col && (was.name || '') === e.form.name && (was.type || '') === e.form.type && (was.art || '') === e.form.art) e.plan = 'skip';
+      else if (was.src_sha1 === e.srcSha && (was.col || '') === e.form.col && (was.name || '') === e.form.name && (was.type || '') === e.form.type && (was.art || '') === e.form.art && (was.grain || 'file') === e.form.grain) e.plan = 'skip';
       else e.plan = 'upd';
       if (e.st === 'ready' && e.planSet !== e.plan) { e.pick = e.plan !== 'skip'; e.planSet = e.plan; }
     }
@@ -302,8 +311,9 @@ ${im.ask ? `<div class="cf">Привязать <b>${esc(im.name)}</b> к име�
 <div class="pt">Габариты Ш×Г×В: <b>${mm(s.w)} × ${mm(s.d)} × ${mm(s.h)} мм</b> (из файла, единицы: ${esc(m.source.unit)}). Перед: ${m.front.sure ? 'определён по ' + esc(m.front.by.join(', ')) : 'не уверен, проверьте'} <button class="btn sm" type="button" data-rot="${i}">Повернуть на 90°</button>
 ${m.suggest.why ? '<br>Подсказка типа: ' + esc(m.suggest.why) + '.' : ''}
 <details><summary>Части: ${m.parts.length}</summary>${m.parts.map((p) => esc(p.label) + (p.slot ? ' <span class="s">[' + esc(p.slot) + ']</span>' : '')).join(', ')}.</details>
-${tx.length ? 'Текстуры: ' + tx.join(', ') + '.' : ''}
-${m.cad.scripts_skipped ? '<br>Скриптов пропущено (не выполнялись): ' + m.cad.scripts_skipped + '.' : ''}${Object.keys(m.cad.animations).length ? '<br>Анимация ящиков и дверей в файле есть, пока не используется.' : ''}</div>`;
+${tx.length ? 'Текстуры: ' + tx.join(', ') + '. ' : ''}${tx.length || m.parts.some((p) => p.slot === 'top' || p.slot === 'body' || p.slot === 'front') ? `<label class="s">Волокна: <select data-i="${i}" data-k="grain"><option value="along"${e.form.grain === 'along' ? ' selected' : ''}>вдоль длинной стороны, как у наших моделей</option><option value="file"${e.form.grain === 'file' ? ' selected' : ''}>как в файле поставщика</option></select></label>` : ''}
+<br><span class="s">${/Кресло|Стул/.test(e.form.type) ? 'Кресла и стулья не растягиваются по деталям: при смене размера модель масштабируется целиком.' : 'Растягивание по деталям: столешница и корпус тянутся, боковины, опоры и ручки сохраняют размер.'}</span>
+${m.cad.scripts_skipped ? '<br>Скриптов пропущено (не выполнялись): ' + m.cad.scripts_skipped + '.' : ''}${Object.keys(m.cad.animations).length ? '<br>Анимация в файле есть (ящики, двери или поворот), пока не используется.' : ''}</div>`;
     }
     const tag = e.plan && m && e.st === 'ready' ? ` <span class="tag ${e.plan}">${{ add: 'будет добавлена', upd: 'будет обновлена', skip: 'не изменилась' }[e.plan]}</span>` : '';
     const pick = e.st === 'ready' ? `<label class="ck"><input type="checkbox" data-i="${i}" data-k="pick"${e.pick ? ' checked' : ''}> принять</label>` : '';
@@ -388,7 +398,7 @@ ${m.cad.scripts_skipped ? '<br>Скриптов пропущено (не вып�
       k++; e.st = 'up'; e.prog = 0; e.msg = `приём: модель ${k} из ${list.length}`; prog(`Модель ${k} из ${list.length}: ${e.name}`); drawRow(e);
       try {
         const th = await thumb(e);
-        const meta = Object.assign({}, e.meta, { textures_need: e.meta.textures.map((t) => t.file) });
+        const meta = Object.assign({}, e.meta, { textures_need: e.meta.textures.map((t) => t.file), grain: e.form.grain === 'file' ? 'file' : 'along', fixed: /Кресло|Стул/.test(e.form.type) });
         const metaU8 = new TextEncoder().encode(JSON.stringify(meta)); const up = rnd();
         const files = [['glb', e.glb], ['meta', metaU8]].concat(e.src ? [['src', e.src]] : []).concat(th ? [['thumb', th]] : []);
         const total = files.reduce((s, f) => s + f[1].byteLength, 0); let done = 0, last = 0;

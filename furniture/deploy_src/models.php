@@ -29,6 +29,10 @@ $dir = null;
 foreach ($CANDIDATES as $c) { if (is_dir($c) && is_file($c . '/index.json')) { $dir = $c; break; } }
 if (!$dir) fail(500, 'Папка с моделями не найдена (см. УСТАНОВКА.txt, шаг 3)');
 
+// папка моделей внутри сайта (запасной вариант): закрыть прямой доступ, если ещё не закрыт (иначе модели и ключ .models_secret скачиваются по ссылке)
+$root = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? '')); $rd = realpath($dir);
+if ($root && $rd && strpos($rd, $root) === 0 && !is_file($dir . '/.htaccess')) { @file_put_contents($dir . '/.htaccess', "Options -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n    <FilesMatch \"^(site|supplier)\\.json$\">\n        Require all granted\n    </FilesMatch>\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order deny,allow\n    Deny from all\n    <FilesMatch \"^(site|supplier)\\.json$\">\n        Allow from all\n    </FilesMatch>\n</IfModule>\n"); }
+
 $f = $_GET['f'] ?? '';
 if (!preg_match('/^[a-z0-9_]{1,40}\.(glb|json)$/', $f) && !preg_match('/^[a-z0-9_]{1,60}\.jpg$/', $f)) fail(400, 'Неверное имя файла');
 $path = $dir . '/' . $f;

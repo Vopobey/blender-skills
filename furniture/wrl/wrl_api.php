@@ -12,6 +12,7 @@
  * Действия (?action=):
  *   hello   GET   кто я, можно ли загружать, ключ сессии, лимиты PHP хостинга
  *   list    GET   загруженные модели (wrl_index.json)
+ *   log     GET   журнал загрузок (последние 200 записей)
  *   status  POST  {up, kind} -> сколько байт уже принято (для докачки)
  *   chunk   POST  ?up=&kind=&off=   тело запроса = очередной кусок файла
  *   commit  POST  {up, item:{...}}  проверить принятые файлы и внести модель в базу (с миниатюрой, если прислана)
@@ -80,6 +81,8 @@ function log_add($dir, $row) { @file_put_contents($dir . '/wrl_log.jsonl', json_
 
 $act = (string)($_GET['action'] ?? '');
 $dir = models_dir();
+// папка моделей внутри сайта (запасной вариант): закрыть прямой доступ, если ещё не закрыт
+if ($dir) { $rt = realpath($DR); $rd = realpath($dir); if ($rt && $rd && strpos($rd, $rt) === 0 && !is_file($dir . '/.htaccess')) { @file_put_contents($dir . '/.htaccess', "Options -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n    <FilesMatch \"^(site|supplier)\\.json$\">\n        Require all granted\n    </FilesMatch>\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order deny,allow\n    Deny from all\n    <FilesMatch \"^(site|supplier)\\.json$\">\n        Allow from all\n    </FilesMatch>\n</IfModule>\n"); } }
 
 if ($act === 'hello') {
     if (!$USER->IsAuthorized()) { out(['ok' => false, 'can' => false]); }
@@ -91,6 +94,12 @@ if ($act === 'hello') {
 }
 if (!$can) { fail('Загружать модели поставщика может только администратор или маркетолог, вошедший в панель', 403); }
 if (!$dir) { fail('Папка с моделями не найдена (см. инструкцию к планировщику)', 500); }
+if ($act === 'log') {    // журнал загрузок: последние 200 записей, новые сверху (только админ и маркетолог; models.php его не отдаёт)
+    $p = $dir . '/wrl_log.jsonl'; $rows = [];
+    if (is_file($p)) { $sz = filesize($p); $fh = fopen($p, 'rb'); if ($sz > 524288) { fseek($fh, $sz - 524288); fgets($fh); }
+        while (($l = fgets($fh)) !== false) { $r = json_decode($l, true); if (is_array($r)) { $rows[] = $r; } } fclose($fh); }
+    out(['ok' => true, 'rows' => array_slice(array_reverse($rows), 0, 200)]);
+}
 if ($act === 'list') { $t = tex_read($dir); out(['ok' => true, 'tex' => $t] + index_read($dir)); }
 
 /* ---------- всё, что меняет данные: только POST, ключ сессии, этот же сайт ---------- */
@@ -182,7 +191,7 @@ if ($act === 'commit') {
         'textures' => array_values(array_map(function ($t) { return clean_text($t, 80); }, (array)($meta['textures_need'] ?? []))),
         'kb' => (int)round(filesize($dir . '/' . $id . '.glb') / 1024), 'tris' => (int)($meta['tris'] ?? 0),
         'texmap' => (function ($m) use ($dir) { $o = []; foreach ((array)$m as $k => $f) { $k = tex_key($k); if ($k !== '' && preg_match('/^t_[a-z0-9_]{1,60}\.jpg$/', (string)$f) && is_file($dir . '/' . $f)) { $o[$k] = $f; } } return (object)$o; })($it['texmap'] ?? []),
-        'slots' => array_keys($slots), 'thumb' => $thumb, 'src_sha1' => preg_match('/^[a-f0-9]{40}$/', (string)($it['src_sha1'] ?? '')) ? $it['src_sha1'] : ($srcSha ?? ''),
+        'slots' => array_keys($slots), 'grain' => ($meta['grain'] ?? '') === 'along' ? 'along' : 'file', 'fixed' => !empty($meta['fixed']), 'thumb' => $thumb, 'src_sha1' => preg_match('/^[a-f0-9]{40}$/', (string)($it['src_sha1'] ?? '')) ? $it['src_sha1'] : ($srcSha ?? ''),
         'ts' => time(), 'confirmed' => !empty($it['confirmed'])];   // кто загрузил — только в журнале wrl_log.jsonl (его models.php не отдаёт)
     $who = clean_text($USER->GetFullName(), 80);
     if ($was === null) { $items[] = $e; } else { $items[$was] = $e; }
