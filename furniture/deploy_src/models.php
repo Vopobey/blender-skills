@@ -8,7 +8,7 @@
  * Результат проверки запоминается на 2 часа в подписанной cookie (не нужно проверять каждый файл).
  *
  * Вызов из планировщика: models.php?f=exec.glb   (клиентская ссылка: models.php?t=ТОКЕН&f=exec.glb)
- * Также отдаёт картинки моделей поставщика: текстуры t_*.jpg и миниатюры *_t.jpg (загружает wrl_api.php).
+ * Также отдаёт картинки моделей поставщика: текстуры t_*.jpg и миниатюры *_t.jpg (их загружает wrl_api.php).
  */
 
 // ---------------------------------------------------------------- настройки
@@ -18,8 +18,6 @@ $CANDIDATES = [
     __DIR__ . '/models',                                                    // запасной вариант (закрыт .htaccess)
 ];
 const AUTH_TTL = 7200;                  // сколько секунд помнить успешную проверку
-const API_FILE = 'planner_api.php';     // API планировщика (лежит рядом с этим файлом)
-const VERIFY_SSL = true;                // если хостинг с самоподписанным сертификатом — false
 
 // ---------------------------------------------------------------- служебное
 function fail($code, $msg) { http_response_code($code); header('Content-Type: text/plain; charset=utf-8');
@@ -62,41 +60,28 @@ function set_pass($kind, $val, $secret) {
     setcookie('fxm', $b . '.' . sign($b, $secret), ['expires' => time() + AUTH_TTL, 'path' => dirname($_SERVER['SCRIPT_NAME']) ?: '/',
         'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
 }
-// запрос к planner_api.php на этом же сайте (с cookie посетителя — та же авторизация, что у панели)
-function api_call($query, $post) {
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
-    $url = ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST'] . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/' . API_FILE . $query;
-    // Origin нужен: planner_api.php выполняет действия менеджера только для запросов «с этого же сайта» (pl_same_site)
-    $headers = ['Content-Type: application/json', 'X-Requested-With: models.php', 'Origin: ' . ($https ? 'https' : 'http') . '://' . $_SERVER['HTTP_HOST']];
-    if (!empty($_SERVER['HTTP_COOKIE'])) $headers[] = 'Cookie: ' . $_SERVER['HTTP_COOKIE'];
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_SSL_VERIFYPEER => VERIFY_SSL, CURLOPT_SSL_VERIFYHOST => VERIFY_SSL ? 2 : 0]);
-        if ($post !== null) { curl_setopt($ch, CURLOPT_POST, true); curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($post)); }
-        $r = curl_exec($ch); curl_close($ch);
-    } else {
-        $ctx = stream_context_create(['http' => ['method' => $post !== null ? 'POST' : 'GET', 'timeout' => 8,
-            'header' => implode("\r\n", $headers), 'content' => $post !== null ? json_encode($post) : ''],
-            'ssl' => ['verify_peer' => VERIFY_SSL, 'verify_peer_name' => VERIFY_SSL]]);
-        $r = @file_get_contents($url, false, $ctx);
-    }
-    $j = $r ? json_decode($r, true) : null;
-    return is_array($j) ? $j : null;
+// Проверка менеджера и токена клиента — напрямую, без запроса к самому себе (быстрее и надёжнее):
+// менеджер = тот, кого пускает панель (planner_is_manager() из planner_auth.php, как у planner_api.php);
+// токен клиента = существует файл проекта с таким токеном в папке проектов планировщика.
+function token_ok($t) {
+    if (!preg_match('/^[a-f0-9]{12,16}$/', $t)) return false;
+    $dirs = [dirname(rtrim($_SERVER['DOCUMENT_ROOT'] ?? __DIR__, '/'), 2) . '/planner_data', __DIR__ . '/planner_data'];
+    foreach ($dirs as $d) { if (is_file($d . '/' . $t . '.json')) return true; }
+    return false;
+}
+function manager_ok() {
+    $f = __DIR__ . '/planner_auth.php';
+    if (!is_file($f)) return false;
+    try { require_once $f; return function_exists('planner_is_manager') && planner_is_manager(); }
+    catch (\Throwable $e) { return false; }
 }
 
 // ---------------------------------------------------------------- проверка доступа
 $ok = false;
 $p = pass_cookie($secret);
 if ($p && ($p['k'] === 'm' || ($p['k'] === 't' && $token !== '' && hash_equals((string)$p['v'], $token)))) $ok = true;
-if (!$ok && $token !== '') {                                  // ссылка клиента ?v=ТОКЕН
-    $j = api_call('?action=get&t=' . rawurlencode($token), null);
-    if ($j && !empty($j['ok'])) { $ok = true; set_pass('t', $token, $secret); }
-}
-if (!$ok && !empty($_SERVER['HTTP_COOKIE'])) {                // менеджер, вошедший в панель
-    $j = api_call('', ['action' => 'list']);
-    if ($j && !empty($j['ok'])) { $ok = true; set_pass('m', '', $secret); }
-}
+if (!$ok && $token !== '' && token_ok($token)) { $ok = true; set_pass('t', $token, $secret); }   // ссылка клиента ?v=ТОКЕН
+if (!$ok && !empty($_SERVER['HTTP_COOKIE']) && manager_ok()) { $ok = true; set_pass('m', '', $secret); }   // менеджер, вошедший в панель
 if (!$ok) fail(403, 'Доступ только для менеджеров (войдите в панель) или по ссылке клиента');
 
 // ---------------------------------------------------------------- выдача
