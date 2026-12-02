@@ -154,7 +154,7 @@
       // всё сразу, без пауз: окно может перерисоваться в любой момент
       e.glb = r.glb; e.rawSize = u.byteLength; e.fileSize = e.size; e.srcSha = srcSha; e.src = src;
       if (e.quarter === undefined) e.quarter = r.meta.front.quarter;
-      e.form = e.form || { name: r.meta.suggest.name || '', type: r.meta.suggest.type || '', col: e.col || '', art: '', file: base, grain: 'along' };
+      e.form = e.form || { name: r.meta.suggest.name || '', type: r.meta.suggest.type || '', col: e.col || '', art: '', file: base };
       e.meta = r.meta;
       e.st = 'ready'; e.msg = 'готово к приёму'; e.thumb = null;
     } catch (err) { e.st = 'er'; e.msg = 'ошибка: ' + (err && err.message || err); e.pick = false; }
@@ -173,7 +173,7 @@
       let id = cleanId(e.form.file); if (cnt[id] > 1 && e.form.col) id = cleanId(e.form.col + '_' + e.form.file);   // одинаковые имена в разных папках
       e.id = id; const was = srv.get(id);
       if (!was) e.plan = 'add';
-      else if (was.src_sha1 === e.srcSha && (was.col || '') === e.form.col && (was.name || '') === e.form.name && (was.type || '') === e.form.type && (was.art || '') === e.form.art && (was.grain || 'file') === e.form.grain) e.plan = 'skip';
+      else if (was.src_sha1 === e.srcSha && (was.col || '') === e.form.col && (was.name || '') === e.form.name && (was.type || '') === e.form.type && (was.art || '') === e.form.art && was.fixed) e.plan = 'skip';
       else e.plan = 'upd';
       if (e.st === 'ready' && e.planSet !== e.plan) { e.pick = e.plan !== 'skip'; e.planSet = e.plan; }
     }
@@ -311,8 +311,7 @@ ${im.ask ? `<div class="cf">Привязать <b>${esc(im.name)}</b> к име�
 <div class="pt">Габариты Ш×Г×В: <b>${mm(s.w)} × ${mm(s.d)} × ${mm(s.h)} мм</b> (из файла, единицы: ${esc(m.source.unit)}). Перед: ${m.front.sure ? 'определён по ' + esc(m.front.by.join(', ')) : 'не уверен, проверьте'} <button class="btn sm" type="button" data-rot="${i}">Повернуть на 90°</button>
 ${m.suggest.why ? '<br>Подсказка типа: ' + esc(m.suggest.why) + '.' : ''}
 <details><summary>Части: ${m.parts.length}</summary>${m.parts.map((p) => esc(p.label) + (p.slot ? ' <span class="s">[' + esc(p.slot) + ']</span>' : '')).join(', ')}.</details>
-${tx.length ? 'Текстуры: ' + tx.join(', ') + '. ' : ''}${tx.length || m.parts.some((p) => p.slot === 'top' || p.slot === 'body' || p.slot === 'front') ? `<label class="s">Волокна: <select data-i="${i}" data-k="grain"><option value="along"${e.form.grain === 'along' ? ' selected' : ''}>вдоль длинной стороны, как у наших моделей</option><option value="file"${e.form.grain === 'file' ? ' selected' : ''}>как в файле поставщика</option></select></label>` : ''}
-<br><span class="s">${/Кресло|Стул/.test(e.form.type) ? 'Кресла и стулья не растягиваются по деталям: при смене размера модель масштабируется целиком.' : 'Растягивание по деталям: столешница и корпус тянутся, боковины, опоры и ручки сохраняют размер.'}</span>
+${tx.length ? 'Текстуры: ' + tx.join(', ') + '. ' : ''}
 ${m.cad.scripts_skipped ? '<br>Скриптов пропущено (не выполнялись): ' + m.cad.scripts_skipped + '.' : ''}${Object.keys(m.cad.animations).length ? '<br>Анимация в файле есть (ящики, двери или поворот), пока не используется.' : ''}</div>`;
     }
     const tag = e.plan && m && e.st === 'ready' ? ` <span class="tag ${e.plan}">${{ add: 'будет добавлена', upd: 'будет обновлена', skip: 'не изменилась' }[e.plan]}</span>` : '';
@@ -398,7 +397,7 @@ ${m.cad.scripts_skipped ? '<br>Скриптов пропущено (не вып�
       k++; e.st = 'up'; e.prog = 0; e.msg = `приём: модель ${k} из ${list.length}`; prog(`Модель ${k} из ${list.length}: ${e.name}`); drawRow(e);
       try {
         const th = await thumb(e);
-        const meta = Object.assign({}, e.meta, { textures_need: e.meta.textures.map((t) => t.file), grain: e.form.grain === 'file' ? 'file' : 'along', fixed: /Кресло|Стул/.test(e.form.type) });
+        const meta = Object.assign({}, e.meta, { textures_need: e.meta.textures.map((t) => t.file), fixed: true });
         const metaU8 = new TextEncoder().encode(JSON.stringify(meta)); const up = rnd();
         const files = [['glb', e.glb], ['meta', metaU8]].concat(e.src ? [['src', e.src]] : []).concat(th ? [['thumb', th]] : []);
         const total = files.reduce((s, f) => s + f[1].byteLength, 0); let done = 0, last = 0;

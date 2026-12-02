@@ -191,7 +191,7 @@ if ($act === 'commit') {
         'textures' => array_values(array_map(function ($t) { return clean_text($t, 80); }, (array)($meta['textures_need'] ?? []))),
         'kb' => (int)round(filesize($dir . '/' . $id . '.glb') / 1024), 'tris' => (int)($meta['tris'] ?? 0),
         'texmap' => (function ($m) use ($dir) { $o = []; foreach ((array)$m as $k => $f) { $k = tex_key($k); if ($k !== '' && preg_match('/^t_[a-z0-9_]{1,60}\.jpg$/', (string)$f) && is_file($dir . '/' . $f)) { $o[$k] = $f; } } return (object)$o; })($it['texmap'] ?? []),
-        'slots' => array_keys($slots), 'grain' => ($meta['grain'] ?? '') === 'along' ? 'along' : 'file', 'fixed' => !empty($meta['fixed']), 'thumb' => $thumb, 'src_sha1' => preg_match('/^[a-f0-9]{40}$/', (string)($it['src_sha1'] ?? '')) ? $it['src_sha1'] : ($srcSha ?? ''),
+        'slots' => array_keys($slots), 'fixed' => true, /* габариты задал производитель: в планировщике размер не меняется */ 'thumb' => $thumb, 'src_sha1' => preg_match('/^[a-f0-9]{40}$/', (string)($it['src_sha1'] ?? '')) ? $it['src_sha1'] : ($srcSha ?? ''),
         'ts' => time(), 'confirmed' => !empty($it['confirmed'])];   // кто загрузил — только в журнале wrl_log.jsonl (его models.php не отдаёт)
     $who = clean_text($USER->GetFullName(), 80);
     if ($was === null) { $items[] = $e; } else { $items[$was] = $e; }
